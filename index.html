@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#15171a">
 <title>LOFT dashboard</title>
-<meta name="claude:search" content="Tableau de bord familial protégé par code PIN, organisé en cinq onglets de piliers de vie. Chaque onglet regroupe des objectifs, des tâches et des habitudes à cocher, avec une option privée par élément. Ressemble à une appli de suivi d'objectifs et d'habitudes partagée entre membres d'un foyer.">
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -128,6 +128,35 @@ textarea{min-height:70px;resize:vertical}
 .acts .sp{flex:1}
 .note{font-size:13px;color:var(--mute)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;max-width:calc(100% - 32px)}
+/* invités */
+.gbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0 14px}
+.gbar input[type=search]{font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;flex:1 1 220px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scrollbar-width:thin}
+.chips button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:20px;min-height:36px;padding:0 12px;font-weight:600;font-size:14px;color:var(--mute)}
+.chips button.on{background:var(--p);border-color:var(--p);color:#fff}
+.gl{display:grid;gap:8px}
+.gr{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.gr.sel{border-color:var(--p);box-shadow:0 0 0 2px var(--p) inset}
+.gr .nm{font-weight:600;overflow-wrap:anywhere;cursor:pointer}
+.gr .nm small{font-weight:400;color:var(--mute)}
+.gr .lv{font-size:13px;color:var(--mute)}
+.gr .lv b{color:var(--ink);font-weight:600}
+.gr .lv b.old{color:#c92a2a}
+.step{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.step button{width:36px;height:36px;border:0;background:var(--bg2);font-size:18px;font-weight:700}
+.step span{min-width:30px;text-align:center;font-weight:700}
+.gr .rec{white-space:nowrap}
+.gsel{width:24px;height:24px;margin:0;accent-color:var(--p)}
+.selbar{position:sticky;bottom:12px;margin-top:14px;background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;z-index:5}
+.selbar .btn{min-height:40px}
+.vlist{display:flex;flex-wrap:wrap;gap:6px}
+.vlist span{display:inline-flex;align-items:center;gap:4px;background:var(--bg2);border-radius:8px;padding:2px 4px 2px 10px;font-size:14px}
+.vlist button{border:0;background:none;width:30px;height:30px;color:#c92a2a;font-size:16px}
+.gcta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--bg2);border-radius:18px;padding:16px;margin-bottom:18px}
+.gcta h3{font-size:22px}
+.gcta p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.gcta .btn{margin-left:auto}
+@media(max-width:640px){.gr{grid-template-columns:auto minmax(0,1fr) auto;row-gap:8px}.gr .rec{grid-column:2/-1;justify-self:start}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -176,6 +205,38 @@ textarea{min-height:70px;resize:vertical}
       <button type="button" class="btn ghost" id="f-cancel">Annuler</button>
       <button type="submit" class="btn pri" id="f-save">Enregistrer</button>
     </div>
+  </form>
+</dialog>
+<dialog id="gdlg">
+  <form id="gfrm" method="dialog">
+    <h3 id="gdt">Famille</h3>
+    <div class="row">
+      <label class="f">Nom<input type="text" id="g-nom" required maxlength="80" autocomplete="off"></label>
+      <label class="f">Prénom<input type="text" id="g-prenom" maxlength="80" autocomplete="off"></label>
+    </div>
+    <div class="row">
+      <label class="f">Groupe<input type="text" id="g-group" list="g-groups" maxlength="60" autocomplete="off"></label>
+      <label class="f">Nombre de personnes<input type="number" id="g-nb" min="0" max="30" inputmode="numeric"></label>
+    </div>
+    <datalist id="g-groups"></datalist>
+    <label class="f">Notes<textarea id="g-notes" maxlength="1000"></textarea></label>
+    <div class="f" style="font-size:14px;font-weight:600">Visites <span class="note" id="g-vcount"></span></div>
+    <div class="vlist" id="g-visits"></div>
+    <div class="row"><label class="f">Ajouter une visite<input type="date" id="g-newdate"></label><div style="align-self:end"><button type="button" class="btn" id="g-adddate">+ Ajouter la date</button></div></div>
+    <div class="acts">
+      <button type="button" class="btn" id="g-del" style="color:#c92a2a">Supprimer</button>
+      <span class="sp"></span>
+      <button type="button" class="btn ghost" id="g-cancel">Annuler</button>
+      <button type="submit" class="btn pri" id="g-save">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="vdlg">
+  <form id="vfrm" method="dialog">
+    <h3 id="vdt">On les a reçus</h3>
+    <p class="note" id="vwho" style="margin:0"></p>
+    <label class="f">Date de la visite<input type="date" id="v-date" required></label>
+    <div class="acts"><span class="sp"></span><button type="button" class="btn ghost" id="v-cancel">Annuler</button><button type="submit" class="btn pri" id="v-save">Ajouter la visite</button></div>
   </form>
 </dialog>
 <div id="toast" hidden role="status"></div>
@@ -252,9 +313,6 @@ $('lockbtn').onclick=lock;
 let lastAct=Date.now();
 for(const ev of['pointerdown','keydown'])addEventListener(ev,()=>{lastAct=Date.now();if(S.me)ss.set('loft-seen',String(lastAct))},true);
 setInterval(()=>{if(S.me&&Date.now()-lastAct>IDLE_MIN*60000)lock()},30000);
-{let p=null;try{p=JSON.parse(ss.get('loft-sess')||'null')}catch(e){}const seen=+ss.get('loft-seen')||0;
- if(p&&p.token&&Date.now()-seen<IDLE_MIN*60000)login(p);else if(p&&p.token){ss.set('loft-sess',null);rpc('loft_logout',{p_token:p.token}).catch(()=>{})}
- if(!CONFIGURED)$('lmsg').textContent='Base de données non configurée'}
 
 /* ---------- data ---------- */
 function all(){return[...S.items.values()].filter(it=>!it.private||it.owner===S.me)}
@@ -289,7 +347,7 @@ async function remove(it){try{await rpc('loft_delete',{p_token:S.token,p_id:it.i
 
 /* ---------- render ---------- */
 function tabsHtml(){const t=[{id:'apercu',name:'Aujourd’hui',color:'#15171a'},...PILLARS];
-  return t.map(x=>`<button type="button" data-tab="${x.id}" class="${S.tab===x.id?'on':''}" style="--c:${x.color}">${esc(x.name)}</button>`).join('')+
+  return t.map(x=>`<button type="button" data-tab="${x.id}" class="${S.tab===x.id||(S.tab==='invites'&&x.id==='soin')?'on':''}" style="--c:${x.color}">${esc(x.name)}</button>`).join('')+
   EXTRA_TABS.map(x=>`<button type="button" class="soon" title="Bientôt" aria-disabled="true">${esc(x.name)}</button>`).join('')}
 function statusHtml(){
   if(S.status==='slow')return`<p class="note" style="padding:10px 0">Les données mettent du temps à arriver…</p>`;
@@ -322,7 +380,7 @@ function pillarView(p){
   const td=today(),hDone=habits.filter(h=>(h.log||{})[td]).length;
   return`<section class="band" style="--p:${p.color}"><div class="in"><div><h2>${esc(p.name)}</h2><p>${esc(p.desc)}</p></div>
    <div class="kpis"><div class="kpi"><b>${goals.filter(g=>!g.done).length}</b><span>goals en cours</span></div><div class="kpi"><b>${open.length}</b><span>todos ouvertes</span></div><div class="kpi"><b>${hDone}/${habits.length}</b><span>habits aujourd’hui</span></div></div></div></section>
-  <main style="--p:${p.color}">${statusHtml()}${filterHtml()}
+  <main style="--p:${p.color}">${statusHtml()}${p.id==='soin'?guestCta():''}${filterHtml()}
   <div class="cols">
    <section class="col"><h3>Goals <small>${goals.length}</small><button type="button" class="btn sm pri" data-new="goal">+ Ajouter</button></h3>${goals.length?goals.map(goalCard).join(''):'<div class="empty">Aucun goal pour l’instant. Fixez un cap à 3–5 ans ou pour cette année.</div>'}</section>
    <section class="col"><h3>Todos <small>${open.length}</small><button type="button" class="btn sm pri" data-new="todo">+ Ajouter</button></h3>${open.length?open.map(t=>todoCard(t)).join(''):'<div class="empty">Rien à faire ici.</div>'}
@@ -352,6 +410,71 @@ function overview(){
     ${todos.length>soon.length?`<details class="fold"><summary>Sans échéance proche (${todos.length-soon.length})</summary>${todos.filter(t=>!soon.includes(t)).map(t=>`<div style="--p:${pil(t.pillar).color}">${todoCard(t,true)}</div>`).join('')}</details>`:''}</section>
    </div></main>`}
 
+/* ---------- invités ---------- */
+const G={q:'',group:'',sel:new Set(),edit:null,visitFor:[]};
+const guests=()=>[...S.items.values()].filter(i=>i.kind==='guest');
+const lastVisit=g=>(g.visits||[]).reduce((a,b)=>b>a?b:a,'');
+const groupsOf=()=>{const m=new Map();for(const g of guests())if(g.group&&!m.has(g.group))m.set(g.group,g.order??0);return[...m.keys()]};
+function ago(d){if(!d)return'jamais reçus';const days=Math.round((parseDk(today())-parseDk(d))/864e5);if(days<=0)return"aujourd’hui";if(days<31)return'il y a '+days+' j';const mo=Math.round(days/30.4);return mo<12?'il y a '+mo+' mois':'il y a '+(Math.round(mo/12*10)/10).toString().replace('.',',')+' an'+(mo>=24?'s':'')}
+const fmtLong=s=>s?parseDk(s).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'}):'';
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function sortedGuests(){
+  let a=guests();if(G.group)a=a.filter(g=>g.group===G.group);
+  if(G.q){const q=norm(G.q);a=a.filter(g=>norm(g.nom+' '+g.prenom+' '+g.group).includes(q))}
+  return a.sort((x,y)=>lastVisit(x).localeCompare(lastVisit(y))||String(x.nom).localeCompare(String(y.nom),'fr')||String(x.prenom).localeCompare(String(y.prenom),'fr'))}
+function guestCta(){const gs=guests();const never=gs.filter(g=>!lastVisit(g)).length;const old=gs.filter(g=>lastVisit(g)&&lastVisit(g)<dk(new Date(Date.now()-180*864e5))).length;
+  return`<div class="gcta"><div><h3>Suivi des invités</h3><p>${gs.length} familles · ${never} jamais reçues · ${old} pas reçues depuis plus de 6 mois</p></div><button type="button" class="btn pri" data-tab="invites">Ouvrir le suivi des invités</button></div>`}
+function guestRow(g){const lv=lastVisit(g),old=!lv||lv<dk(new Date(Date.now()-180*864e5));const n=(g.visits||[]).length;
+  return`<div class="gr ${G.sel.has(g.id)?'sel':''}" data-gid="${esc(g.id)}">
+   <input type="checkbox" class="gsel" data-g="sel" ${G.sel.has(g.id)?'checked':''} aria-label="Sélectionner">
+   <div><div class="nm" data-g="edit">${esc(g.nom)} ${esc(g.prenom||'')} <small>· ${esc(g.group||'Sans groupe')}</small></div>
+   <div class="lv"><b class="${old?'old':''}">${esc(ago(lv))}</b>${lv?' · '+esc(fmtLong(lv)):''} · ${n} visite${n>1?'s':''}</div></div>
+   <div class="step" aria-label="Nombre de personnes"><button type="button" data-g="minus" aria-label="Moins">−</button><span title="Personnes">${nbOf(g)??'?'}</span><button type="button" data-g="plus" aria-label="Plus">+</button></div>
+   <button type="button" class="btn sm pri rec" data-g="visit">On les a reçus</button></div>`}
+function guestListHtml(){const a=sortedGuests();const people=a.reduce((t,g)=>t+(+nbOf(g)||0),0);
+  return`<p class="note" style="margin:0 0 10px">${a.length} famille${a.length>1?'s':''} · ${people} personnes renseignées · triées de la visite la plus ancienne à la plus récente</p>
+  <div class="gl">${a.length?a.map(guestRow).join(''):'<div class="empty">Aucune famille ne correspond.</div>'}</div>
+  ${G.sel.size?`<div class="selbar"><b>${G.sel.size} sélectionnée${G.sel.size>1?'s':''}</b><button type="button" class="btn sm pri" data-g="visitsel">Ajouter une visite</button><button type="button" class="btn sm" data-g="clearsel">Annuler la sélection</button></div>`:''}`}
+function chipsHtml(){return['',...groupsOf()].map(x=>`<button type="button" data-g="group" data-v="${esc(x)}" class="${G.group===x?'on':''}">${esc(x||'Tous')}</button>`).join('')}
+function guestsView(){const p=pil('soin');
+  return`<section class="band" style="--p:${p.color}"><div class="in"><div><h2>Invités</h2><p>Qui recevoir ensuite : les familles qu’on n’a pas vues depuis le plus longtemps sont en haut.</p></div>
+   <div class="kpis" id="g-kpis">${guestKpis()}</div></div></section>
+  <main style="--p:${p.color}">${statusHtml()}
+   <div class="gbar"><button type="button" class="btn ghost" data-tab="soin">← Soin des autres</button><input type="search" id="g-q" placeholder="Rechercher un nom ou un groupe" value="${esc(G.q)}" autocomplete="off"><button type="button" class="btn pri" data-g="new">+ Ajouter une ligne</button></div>
+   <div class="chips" id="g-chips">${chipsHtml()}</div>
+   <div id="g-list">${guestListHtml()}</div></main>`}
+function guestKpis(){const gs=guests();const y=String(new Date().getFullYear());const yv=gs.reduce((t,g)=>t+(g.visits||[]).filter(v=>v.startsWith(y)).length,0);
+  return`<div class="kpi"><b>${gs.length}</b><span>familles</span></div><div class="kpi"><b>${gs.filter(g=>!lastVisit(g)).length}</b><span>jamais reçues</span></div><div class="kpi"><b>${yv}</b><span>visites en ${y}</span></div>`}
+async function saveGuest(g){return save({...g,updatedBy:S.me})}
+const nbTimers={},nbPending={};
+const nbOf=g=>g.id in nbPending?nbPending[g.id]:g.nb;
+function bumpNb(g,d){const n=Math.max(0,Math.min(30,(+nbOf(g)||0)+d));nbPending[g.id]=n;
+  const row=document.querySelector(`[data-gid="${CSS.escape(g.id)}"] .step span`);if(row)row.textContent=n;
+  clearTimeout(nbTimers[g.id]);nbTimers[g.id]=setTimeout(async()=>{const cur=S.items.get(g.id);const v=nbPending[g.id];if(cur)await saveGuest({...cur,nb:v});if(nbPending[g.id]===v)delete nbPending[g.id]},700)}
+function openGuest(g){G.edit=g?{...g,visits:[...(g.visits||[])]}:{kind:'guest',pillar:'soin',group:G.group||'',visits:[],nb:null};
+  $('gdt').textContent=g?'Modifier la famille':'Nouvelle famille';$('g-nom').value=G.edit.nom||'';$('g-prenom').value=G.edit.prenom||'';$('g-group').value=G.edit.group||'';
+  $('g-nb').value=G.edit.nb??'';$('g-notes').value=G.edit.notes||'';$('g-newdate').value=today();$('g-del').hidden=!g;
+  $('g-groups').innerHTML=groupsOf().map(x=>`<option value="${esc(x)}"></option>`).join('');drawVisits();$('gdlg').showModal()}
+function drawVisits(){const v=[...G.edit.visits].sort().reverse();$('g-vcount').textContent='('+v.length+')';
+  $('g-visits').innerHTML=v.length?v.map(d=>`<span>${esc(fmtLong(d))}<button type="button" data-d="${esc(d)}" aria-label="Retirer cette date">×</button></span>`).join(''):'<span style="padding:4px 10px">Aucune visite</span>'}
+$('g-visits').addEventListener('click',e=>{const b=e.target.closest('button[data-d]');if(!b)return;G.edit.visits=G.edit.visits.filter(x=>x!==b.dataset.d);drawVisits()});
+$('g-adddate').onclick=()=>{const d=$('g-newdate').value;if(d&&!G.edit.visits.includes(d)){G.edit.visits.push(d);drawVisits()}};
+$('g-cancel').onclick=()=>$('gdlg').close();
+$('g-del').onclick=async()=>{const b=$('g-del');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Confirmer la suppression';return}
+  b.dataset.sure='';b.textContent='Supprimer';const it=S.items.get(G.edit.id);$('gdlg').close();if(it)await remove(it)};
+$('gdlg').addEventListener('close',()=>{$('g-del').dataset.sure='';$('g-del').textContent='Supprimer'});
+$('gfrm').addEventListener('submit',async e=>{e.preventDefault();const nom=$('g-nom').value.trim();if(!nom)return;
+  const nbv=$('g-nb').value;const g={...G.edit,id:G.edit.id||uuid4(),nom:nom.toUpperCase(),prenom:$('g-prenom').value.trim(),group:$('g-group').value.trim(),nb:nbv===''?null:Math.max(0,Math.min(30,+nbv)),notes:$('g-notes').value.trim(),visits:[...new Set(G.edit.visits)].sort(),private:false,owner:G.edit.owner||S.me,createdAt:G.edit.createdAt||new Date().toISOString()};
+  $('g-save').disabled=true;const ok=await saveGuest(g);$('g-save').disabled=false;if(ok)$('gdlg').close()});
+function openVisit(ids){G.visitFor=ids;const gs=ids.map(i=>S.items.get(i)).filter(Boolean);
+  $('vdt').textContent=gs.length>1?'Ajouter une visite à '+gs.length+' familles':'On les a reçus';
+  $('vwho').textContent=gs.map(g=>g.nom+' '+(g.prenom||'')).join(', ');$('v-date').value=today();$('vdlg').showModal()}
+$('v-cancel').onclick=()=>$('vdlg').close();
+$('vfrm').addEventListener('submit',async e=>{e.preventDefault();const d=$('v-date').value;if(!d)return;$('v-save').disabled=true;
+  let n=0;for(const id of G.visitFor){const g=S.items.get(id);if(!g)continue;if(!(g.visits||[]).includes(d)){if(await saveGuest({...g,visits:[...(g.visits||[]),d].sort()}))n++}}
+  $('v-save').disabled=false;$('vdlg').close();if(G.visitFor.length>1){G.sel.clear()}toast(n?'Visite du '+fmtLong(d)+' ajoutée':'Date déjà enregistrée');render()});
+$('view').addEventListener('input',e=>{if(e.target.id==='g-q'){G.q=e.target.value;$('g-list').innerHTML=guestListHtml()}});
+
 let openFolds=new Set();
 function render(){
   if(!S.me)return;
@@ -359,19 +482,31 @@ function render(){
   const v=$('view');
   openFolds=new Set([...v.querySelectorAll('details[open] summary')].map(s=>s.textContent.split(' (')[0]));
   const y=scrollY;
-  v.innerHTML=S.tab==='apercu'?overview():pillarView(pil(S.tab));
+  if(S.tab==='invites'&&$('g-list')){$('g-list').innerHTML=guestListHtml();$('g-chips').innerHTML=chipsHtml();$('g-kpis').innerHTML=guestKpis();return}
+  v.innerHTML=S.tab==='apercu'?overview():S.tab==='invites'?guestsView():pillarView(pil(S.tab));
   v.querySelectorAll('details summary').forEach(s=>{if(openFolds.has(s.textContent.split(' (')[0]))s.parentElement.open=true});
   scrollTo(0,y);
 }
-function go(tab){S.tab=tab;ls.set('loft-tab',tab);try{if(location.hash!=='#'+tab)history.replaceState(null,'','#'+tab)}catch(e){}render();scrollTo(0,0)}
-{const h=location.hash.slice(1),t=ls.get('loft-tab');const ok=x=>x==='apercu'||PILLARS.some(p=>p.id===x);S.tab=ok(h)?h:ok(t)?t:'apercu'}
-addEventListener('hashchange',()=>{const h=location.hash.slice(1);if((h==='apercu'||PILLARS.some(p=>p.id===h))&&h!==S.tab){S.tab=h;render()}});
+function go(tab){if(tab!==S.tab)$('view').innerHTML='';S.tab=tab;ls.set('loft-tab',tab);try{if(location.hash!=='#'+tab)history.replaceState(null,'','#'+tab)}catch(e){}render();scrollTo(0,0)}
+{const h=location.hash.slice(1),t=ls.get('loft-tab');const ok=x=>x==='apercu'||x==='invites'||PILLARS.some(p=>p.id===x);S.tab=ok(h)?h:ok(t)?t:'apercu'}
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if((h==='apercu'||h==='invites'||PILLARS.some(p=>p.id===h))&&h!==S.tab){S.tab=h;render()}});
 
 /* ---------- events ---------- */
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab)});
 $('view').addEventListener('click',async e=>{
   const tb=e.target.closest('[data-tab]');if(tb){go(tb.dataset.tab);return}
   const f=e.target.closest('[data-filter]');if(f){S.filter=f.dataset.filter;render();return}
+  const gb=e.target.closest('[data-g]');if(gb){const act=gb.dataset.g;const id=gb.closest('[data-gid]')?.dataset.gid;const g=id&&S.items.get(id);
+    if(act==='group'){G.group=gb.dataset.v;$('g-chips').innerHTML=chipsHtml();$('g-list').innerHTML=guestListHtml()}
+    else if(act==='new')openGuest(null);
+    else if(act==='edit'&&g)openGuest(g);
+    else if(act==='plus'&&g)bumpNb(g,1);
+    else if(act==='minus'&&g)bumpNb(g,-1);
+    else if(act==='visit'&&g)openVisit([g.id]);
+    else if(act==='sel'&&g){gb.checked?G.sel.add(g.id):G.sel.delete(g.id);$('g-list').innerHTML=guestListHtml()}
+    else if(act==='visitsel')openVisit([...G.sel]);
+    else if(act==='clearsel'){G.sel.clear();$('g-list').innerHTML=guestListHtml()}
+    return}
   const n=e.target.closest('[data-new]');if(n){openDlg({kind:n.dataset.new,pillar:S.tab});return}
   const a=e.target.closest('[data-act]');if(!a)return;
   const card=a.closest('[data-id]');const it=all().find(x=>x.id===card?.dataset.id);if(!it)return;
@@ -422,6 +557,9 @@ $('frm').addEventListener('submit',async e=>{
   if(ok){$('dlg').close();if(it.pillar!==S.tab&&S.tab!=='apercu')toast('Ajouté dans '+pil(it.pillar).name)}
 });
 
+{let p=null;try{p=JSON.parse(ss.get('loft-sess')||'null')}catch(e){}const seen=+ss.get('loft-seen')||0;
+ if(p&&p.token&&Date.now()-seen<IDLE_MIN*60000)login(p);else if(p&&p.token){ss.set('loft-sess',null);rpc('loft_logout',{p_token:p.token}).catch(()=>{})}
+ if(!CONFIGURED)$('lmsg').textContent='Base de données non configurée'}
 }
 </script>
 </body>
