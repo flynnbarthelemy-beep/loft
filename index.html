@@ -157,6 +157,33 @@ textarea{min-height:70px;resize:vertical}
 .gcta p{margin:2px 0 0;color:var(--mute);font-size:14px}
 .gcta .btn{margin-left:auto}
 @media(max-width:640px){.gr{grid-template-columns:auto minmax(0,1fr) auto;row-gap:8px}.gr .rec{grid-column:2/-1;justify-self:start}}
+/* samedis */
+.sgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;align-items:start}
+@media(max-width:900px){.sgrid{grid-template-columns:minmax(0,1fr)}}
+.dnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.dnav .btn{min-width:44px;padding:0 12px}
+.dnav b{font:600 20px Outfit,sans-serif;flex:1;min-width:150px}
+.dnav input{max-width:170px}
+.slot{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;margin-bottom:8px;position:relative}
+.slot input[type=time]{padding:8px 6px;font-size:16px}
+.slot .sl{display:grid;gap:6px}
+.slot select{min-height:38px;padding:6px 10px;font-size:14px}
+.slot .mv{display:flex;flex-direction:column;gap:2px}
+.slot .mv button{border:1px solid var(--line);background:var(--bg2);border-radius:8px;width:36px;height:30px;font-size:14px}
+.slot .mv button.x{color:#c92a2a}
+.slot.walk{border-left:5px solid var(--p)}
+@media(max-width:480px){.slot{grid-template-columns:100px minmax(0,1fr) auto;gap:6px}}
+#s-map{height:380px;border-radius:14px;background:var(--bg);border:1px solid var(--line);z-index:0}
+.plist{display:grid;gap:6px;margin-top:10px}
+.pl{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.pl .dot{width:12px;height:12px;border-radius:50%;flex:none}
+.pl .nm{flex:1;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+.pl .nm small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.srch{display:flex;gap:8px;margin-top:10px}
+.srch input{flex:1;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.sres{display:grid;gap:4px;margin-top:6px}
+.sres button{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 10px;font-size:14px;min-height:40px}
+.addhint{background:var(--p);color:#fff;border-radius:10px;padding:8px 12px;margin-top:8px;font-size:14px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -237,6 +264,21 @@ textarea{min-height:70px;resize:vertical}
     <p class="note" id="vwho" style="margin:0"></p>
     <label class="f">Date de la visite<input type="date" id="v-date" required></label>
     <div class="acts"><span class="sp"></span><button type="button" class="btn ghost" id="v-cancel">Annuler</button><button type="submit" class="btn pri" id="v-save">Ajouter la visite</button></div>
+  </form>
+</dialog>
+<dialog id="pdlg">
+  <form id="pfrm" method="dialog">
+    <h3 id="pdt">Lieu de balade</h3>
+    <label class="f">Nom<input type="text" id="p-name" required maxlength="100" autocomplete="off"></label>
+    <label class="f">Notes<textarea id="p-notes" maxlength="1000" placeholder="Durée, parking, difficulté…"></textarea></label>
+    <label class="sw"><input type="checkbox" id="p-visited"><span>Déjà fait<small>Décochez si c’est encore à découvrir</small></span></label>
+    <p class="note" id="p-coords" style="margin:0"></p>
+    <div class="acts">
+      <button type="button" class="btn" id="p-del" style="color:#c92a2a">Supprimer</button>
+      <span class="sp"></span>
+      <button type="button" class="btn ghost" id="p-cancel">Annuler</button>
+      <button type="submit" class="btn pri" id="p-save">Enregistrer</button>
+    </div>
   </form>
 </dialog>
 <div id="toast" hidden role="status"></div>
@@ -347,7 +389,7 @@ async function remove(it){try{await rpc('loft_delete',{p_token:S.token,p_id:it.i
 
 /* ---------- render ---------- */
 function tabsHtml(){const t=[{id:'apercu',name:'Aujourd’hui',color:'#15171a'},...PILLARS];
-  return t.map(x=>`<button type="button" data-tab="${x.id}" class="${S.tab===x.id||(S.tab==='invites'&&x.id==='soin')?'on':''}" style="--c:${x.color}">${esc(x.name)}</button>`).join('')+
+  return t.map(x=>`<button type="button" data-tab="${x.id}" class="${S.tab===x.id||(S.tab==='invites'&&x.id==='soin')||(S.tab==='samedi'&&x.id==='famille')?'on':''}" style="--c:${x.color}">${esc(x.name)}</button>`).join('')+
   EXTRA_TABS.map(x=>`<button type="button" class="soon" title="Bientôt" aria-disabled="true">${esc(x.name)}</button>`).join('')}
 function statusHtml(){
   if(S.status==='slow')return`<p class="note" style="padding:10px 0">Les données mettent du temps à arriver…</p>`;
@@ -380,7 +422,7 @@ function pillarView(p){
   const td=today(),hDone=habits.filter(h=>(h.log||{})[td]).length;
   return`<section class="band" style="--p:${p.color}"><div class="in"><div><h2>${esc(p.name)}</h2><p>${esc(p.desc)}</p></div>
    <div class="kpis"><div class="kpi"><b>${goals.filter(g=>!g.done).length}</b><span>goals en cours</span></div><div class="kpi"><b>${open.length}</b><span>todos ouvertes</span></div><div class="kpi"><b>${hDone}/${habits.length}</b><span>habits aujourd’hui</span></div></div></div></section>
-  <main style="--p:${p.color}">${statusHtml()}${p.id==='soin'?guestCta():''}${filterHtml()}
+  <main style="--p:${p.color}">${statusHtml()}${p.id==='soin'?guestCta():''}${p.id==='famille'?satCta():''}${filterHtml()}
   <div class="cols">
    <section class="col"><h3>Goals <small>${goals.length}</small><button type="button" class="btn sm pri" data-new="goal">+ Ajouter</button></h3>${goals.length?goals.map(goalCard).join(''):'<div class="empty">Aucun goal pour l’instant. Fixez un cap à 3–5 ans ou pour cette année.</div>'}</section>
    <section class="col"><h3>Todos <small>${open.length}</small><button type="button" class="btn sm pri" data-new="todo">+ Ajouter</button></h3>${open.length?open.map(t=>todoCard(t)).join(''):'<div class="empty">Rien à faire ici.</div>'}
@@ -475,6 +517,108 @@ $('vfrm').addEventListener('submit',async e=>{e.preventDefault();const d=$('v-da
   $('v-save').disabled=false;$('vdlg').close();if(G.visitFor.length>1){G.sel.clear()}toast(n?'Visite du '+fmtLong(d)+' ajoutée':'Date déjà enregistrée');render()});
 $('view').addEventListener('input',e=>{if(e.target.id==='g-q'){G.q=e.target.value;$('g-list').innerHTML=guestListHtml()}});
 
+/* ---------- samedis ---------- */
+const MAP_CENTER=[45.396,4.325],MAP_ZOOM=11;
+function nextSat(){const d=new Date();d.setDate(d.getDate()+((6-d.getDay()+7)%7));return dk(d)}
+const addDays=(s,n)=>{const d=parseDk(s);d.setDate(d.getDate()+n);return dk(d)};
+const SA={date:nextSat(),draft:null,timer:null,map:null,layer:null,addMode:false,pf:'all',edit:null,res:[]};
+const plans=()=>[...S.items.values()].filter(i=>i.kind==='plan');
+const planFor=d=>plans().find(p=>p.date===d);
+const places=()=>[...S.items.values()].filter(i=>i.kind==='place').sort((a,b)=>String(a.name).localeCompare(String(b.name),'fr'));
+const fmtSat=s=>parseDk(s).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+function satCta(){const pl=places(),todo=pl.filter(x=>!x.visited).length;const p=planFor(nextSat());
+  return`<div class="gcta"><div><h3>Planning du samedi</h3><p>${esc(fmtSat(nextSat()))} : ${p&&p.slots?.length?p.slots.length+' étape'+(p.slots.length>1?'s':''):'rien de prévu'} · ${pl.length} lieu${pl.length>1?'x':''} de balade, ${todo} à découvrir</p></div><button type="button" class="btn pri" data-tab="samedi">Ouvrir le planning</button></div>`}
+function loadDraft(){const p=planFor(SA.date);SA.draft=p?JSON.parse(JSON.stringify(p)):{id:null,kind:'plan',pillar:'famille',date:SA.date,slots:[],private:false};SA.draft.slots=SA.draft.slots||[]}
+function slotHtml(x,i,n){const pls=places();return`<div class="slot ${x.placeId?'walk':''}" data-si="${i}">
+  <input type="time" data-s="time" value="${esc(x.time||'')}" aria-label="Heure">
+  <div class="sl"><input type="text" data-s="label" value="${esc(x.label||'')}" placeholder="Étape (repas, marche…)" maxlength="120" aria-label="Étape">
+  <select data-s="place" aria-label="Lieu de balade"><option value="">Aucun lieu</option>${pls.map(p=>`<option value="${esc(p.id)}" ${p.id===x.placeId?'selected':''}>${p.visited?'✓ ':''}${esc(p.name)}</option>`).join('')}</select></div>
+  <div class="mv"><button type="button" data-s="up" aria-label="Monter" ${i===0?'disabled':''}>▲</button><button type="button" data-s="down" aria-label="Descendre" ${i===n-1?'disabled':''}>▼</button><button type="button" class="x" data-s="del" aria-label="Supprimer">✕</button></div></div>`}
+function planHtml(){const sl=SA.draft.slots;const prev=plans().filter(p=>p.date<SA.date&&p.slots?.length).sort((a,b)=>b.date.localeCompare(a.date))[0];
+  return(sl.length?sl.map((x,i)=>slotHtml(x,i,sl.length)).join(''):'<div class="empty">Rien de prévu ce jour-là.</div>')+
+  `<div class="acts"><button type="button" class="btn pri" data-s="add">+ Ajouter une étape</button>${sl.some(x=>x.time)?'<button type="button" class="btn" data-s="sort">Trier par heure</button>':''}${!sl.length&&prev?`<button type="button" class="btn" data-s="copy" data-from="${esc(prev.date)}">Reprendre le ${esc(fmtLong(prev.date))}</button>`:''}</div>`}
+function placeListHtml(){let pl=places();if(SA.pf==='todo')pl=pl.filter(p=>!p.visited);if(SA.pf==='done')pl=pl.filter(p=>p.visited);
+  return pl.length?pl.map(p=>`<div class="pl" data-pid="${esc(p.id)}"><span class="dot" style="background:${p.visited?'#2b8a3e':'#e8590c'}"></span><div class="nm" data-p="edit">${esc(p.name)}${p.notes?`<small>${esc(p.notes)}</small>`:''}</div>
+   <button type="button" class="btn sm" data-p="fly">Voir</button><button type="button" class="btn sm ${p.visited?'':'pri'}" data-p="toggle">${p.visited?'Déjà fait':'À découvrir'}</button></div>`).join(''):'<div class="empty">Aucun lieu. Cliquez sur « + Ajouter un lieu » puis sur la carte, ou cherchez une adresse.</div>'}
+function pfHtml(){const pl=places();return[['all','Tous',pl.length],['todo','À découvrir',pl.filter(p=>!p.visited).length],['done','Déjà faits',pl.filter(p=>p.visited).length]].map(([k,l,n])=>`<button type="button" data-p="pf" data-v="${k}" class="${SA.pf===k?'on':''}">${l} (${n})</button>`).join('')}
+function samediView(){const p=pil('famille');if(!SA.draft||SA.draft.date!==SA.date)loadDraft();
+  return`<section class="band" style="--p:${p.color}"><div class="in"><div><h2>Samedis</h2><p>Le déroulé de la journée, et la carte des balades : faites ou encore à découvrir.</p></div>
+  <div class="kpis" id="s-kpis">${satKpis()}</div></div></section>
+  <main style="--p:${p.color}">${statusHtml()}
+   <div class="gbar"><button type="button" class="btn ghost" data-tab="famille">← Famille</button></div>
+   <div class="sgrid">
+    <section class="col"><h3>Planning</h3>
+     <div class="dnav"><button type="button" class="btn" data-s="prev" aria-label="Samedi précédent">‹</button><b id="s-dlabel">${esc(fmtSat(SA.date))}</b><button type="button" class="btn" data-s="next" aria-label="Samedi suivant">›</button><input type="date" id="s-date" value="${esc(SA.date)}" aria-label="Choisir une date"></div>
+     <div id="s-plan">${planHtml()}</div></section>
+    <section class="col"><h3>Balades<button type="button" class="btn sm pri" data-p="add">+ Ajouter un lieu</button></h3>
+     <div id="s-map" role="application" aria-label="Carte des balades"></div><div id="s-hint"></div>
+     <div class="srch"><input type="search" id="s-q" placeholder="Chercher une adresse ou un lieu" autocomplete="off"><button type="button" class="btn" data-p="search">Chercher</button></div>
+     <div class="sres" id="s-res"></div>
+     <div class="chips" id="s-pf" style="margin-top:12px">${pfHtml()}</div>
+     <div class="plist" id="s-places">${placeListHtml()}</div></section>
+   </div></main>`}
+function satKpis(){const pl=places();const y=String(new Date().getFullYear());const n=plans().filter(p=>p.date.startsWith(y)&&p.slots?.length).length;
+  return`<div class="kpi"><b>${pl.filter(p=>p.visited).length}</b><span>balades faites</span></div><div class="kpi"><b>${pl.filter(p=>!p.visited).length}</b><span>à découvrir</span></div><div class="kpi"><b>${n}</b><span>samedis planifiés en ${y}</span></div>`}
+function drawPlan(force){const box=$('s-plan');if(!box)return;if(!force&&box.contains(document.activeElement))return;box.innerHTML=planHtml()}
+function refreshSamedi(){if(!SA.timer&&!$('s-plan').contains(document.activeElement))loadDraft();drawPlan();$('s-places').innerHTML=placeListHtml();$('s-pf').innerHTML=pfHtml();$('s-kpis').innerHTML=satKpis();drawMarkers()}
+function queuePlanSave(){clearTimeout(SA.timer);SA.timer=setTimeout(async()=>{const d=SA.draft;if(!d.id)d.id=uuid4();SA.timer=null;await save({...d,slots:d.slots.map(x=>({...x}))})},700)}
+function setDate(d){if(SA.timer){clearTimeout(SA.timer);SA.timer=null;const dr=SA.draft;if(!dr.id)dr.id=uuid4();save({...dr})}
+  SA.date=d;loadDraft();$('s-dlabel').textContent=fmtSat(d);$('s-date').value=d;drawPlan(true)}
+let leafletP=null;
+function loadLeaflet(){if(window.L)return Promise.resolve();if(leafletP)return leafletP;leafletP=new Promise((res,rej)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(c);
+  const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';sc.onload=res;sc.onerror=()=>{leafletP=null;rej()};document.head.appendChild(sc)});return leafletP}
+async function mountMap(){const el=$('s-map');if(!el)return;try{await loadLeaflet()}catch(e){el.innerHTML='<div class="empty" style="padding:16px">Carte indisponible (connexion). La liste des lieux reste utilisable.</div>';return}
+  if(!$('s-map')||$('s-map')._leaflet_id)return;
+  SA.map=L.map('s-map',{scrollWheelZoom:false}).setView(MAP_CENTER,MAP_ZOOM);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(SA.map);
+  SA.layer=L.layerGroup().addTo(SA.map);
+  SA.map.on('click',e=>{if(!SA.addMode)return;SA.addMode=false;$('s-hint').innerHTML='';openPlace(null,e.latlng.lat,e.latlng.lng)});
+  drawMarkers(true)}
+function drawMarkers(fit){if(!SA.map||!SA.layer)return;SA.layer.clearLayers();const pl=places().filter(p=>isFinite(p.lat)&&isFinite(p.lng));
+  for(const p of pl){const m=L.circleMarker([p.lat,p.lng],{radius:9,color:'#fff',weight:2,fillColor:p.visited?'#2b8a3e':'#e8590c',fillOpacity:1});
+    const box=document.createElement('div');const b=document.createElement('b');b.textContent=p.name;box.appendChild(b);const st=document.createElement('div');st.textContent=p.visited?'Déjà fait':'À découvrir';box.appendChild(st);
+    m.bindPopup(box);m.addTo(SA.layer)}
+  if(fit&&pl.length)SA.map.fitBounds(pl.map(p=>[p.lat,p.lng]),{padding:[30,30],maxZoom:13})}
+function openPlace(p,lat,lng){SA.edit=p?{...p}:{kind:'place',pillar:'famille',lat,lng,visited:false,private:false};
+  $('pdt').textContent=p?'Modifier le lieu':'Nouveau lieu de balade';$('p-name').value=SA.edit.name||'';$('p-notes').value=SA.edit.notes||'';$('p-visited').checked=!!SA.edit.visited;
+  $('p-coords').textContent=isFinite(SA.edit.lat)?'Position : '+(+SA.edit.lat).toFixed(4)+', '+(+SA.edit.lng).toFixed(4):'Sans position sur la carte';$('p-del').hidden=!p;$('pdlg').showModal()}
+$('p-cancel').onclick=()=>$('pdlg').close();
+$('p-del').onclick=async()=>{const b=$('p-del');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Confirmer la suppression';return}
+  b.dataset.sure='';b.textContent='Supprimer';const it=S.items.get(SA.edit.id);$('pdlg').close();if(it)await remove(it)};
+$('pdlg').addEventListener('close',()=>{$('p-del').dataset.sure='';$('p-del').textContent='Supprimer'});
+$('pfrm').addEventListener('submit',async e=>{e.preventDefault();const n=$('p-name').value.trim();if(!n)return;
+  const v=$('p-visited').checked;const p={...SA.edit,id:SA.edit.id||uuid4(),name:n,notes:$('p-notes').value.trim(),visited:v,owner:SA.edit.owner||S.me,createdAt:SA.edit.createdAt||new Date().toISOString(),updatedBy:S.me};
+  if(v&&!SA.edit.visited)p.visitedAt=today();$('p-save').disabled=true;const ok=await save(p);$('p-save').disabled=false;if(ok){$('pdlg').close();drawMarkers()}});
+async function searchPlace(){const q=$('s-q').value.trim();if(!q)return;$('s-res').innerHTML='<div class="note">Recherche…</div>';
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=fr&q='+encodeURIComponent(q),{headers:{'Accept-Language':'fr'}});SA.res=await r.json()}catch(e){SA.res=[]}
+  $('s-res').innerHTML=SA.res.length?SA.res.map((x,i)=>`<button type="button" data-p="pick" data-i="${i}">${esc(x.display_name)}</button>`).join(''):'<div class="note">Aucun résultat.</div>'}
+$('view').addEventListener('change',e=>{const t=e.target;
+  if(t.id==='s-date'&&t.value){setDate(t.value);return}
+  const r=t.closest('[data-si]');if(!r||!SA.draft)return;const x=SA.draft.slots[+r.dataset.si];if(!x)return;
+  if(t.dataset.s==='time'){x.time=t.value;queuePlanSave()}
+  else if(t.dataset.s==='place'){x.placeId=t.value;const pl=S.items.get(t.value);if(pl&&!x.label)x.label='Marche : '+pl.name;r.classList.toggle('walk',!!t.value);queuePlanSave();drawPlan(true)}});
+$('view').addEventListener('input',e=>{const t=e.target;if(t.dataset.s==='label'){const r=t.closest('[data-si]');const x=SA.draft?.slots[+r.dataset.si];if(x){x.label=t.value;queuePlanSave()}}});
+$('view').addEventListener('keydown',e=>{if(e.target.id==='s-q'&&e.key==='Enter'){e.preventDefault();searchPlace()}});
+function samediClick(e){const b=e.target.closest('[data-s],[data-p]');if(!b)return false;
+  if(b.dataset.s){const a=b.dataset.s,sl=SA.draft.slots,i=+(b.closest('[data-si]')?.dataset.si);
+    if(a==='prev')setDate(addDays(SA.date,-7));else if(a==='next')setDate(addDays(SA.date,7));
+    else if(a==='add'){sl.push({id:uuid4(),time:'',label:'',placeId:''});drawPlan(true);queuePlanSave();const ins=$('s-plan').querySelectorAll('[data-s="label"]');ins[ins.length-1]?.focus()}
+    else if(a==='del'){sl.splice(i,1);drawPlan(true);queuePlanSave()}
+    else if(a==='up'&&i>0){[sl[i-1],sl[i]]=[sl[i],sl[i-1]];drawPlan(true);queuePlanSave()}
+    else if(a==='down'&&i<sl.length-1){[sl[i+1],sl[i]]=[sl[i],sl[i+1]];drawPlan(true);queuePlanSave()}
+    else if(a==='sort'){sl.sort((x,y)=>(x.time||'99').localeCompare(y.time||'99'));drawPlan(true);queuePlanSave()}
+    else if(a==='copy'){const f=planFor(b.dataset.from);if(f){SA.draft.slots=f.slots.map(x=>({...x,id:uuid4()}));drawPlan(true);queuePlanSave()}}
+    else return false;return true}
+  const a=b.dataset.p,pid=b.closest('[data-pid]')?.dataset.pid,p=pid&&S.items.get(pid);
+  if(a==='add'){SA.addMode=true;$('s-hint').innerHTML='<div class="addhint">Cliquez sur la carte à l’endroit du lieu.</div>';$('s-map').scrollIntoView({block:'center',behavior:'smooth'});if(!SA.map)openPlace(null)}
+  else if(a==='search')searchPlace();
+  else if(a==='pick'){const x=SA.res[+b.dataset.i];if(x){$('s-res').innerHTML='';SA.map?.setView([+x.lat,+x.lon],14);openPlace(null,+x.lat,+x.lon);$('p-name').value=String(x.name||x.display_name.split(',')[0])}}
+  else if(a==='pf'){SA.pf=b.dataset.v;$('s-pf').innerHTML=pfHtml();$('s-places').innerHTML=placeListHtml()}
+  else if(a==='edit'&&p)openPlace(p);
+  else if(a==='fly'&&p){if(SA.map&&isFinite(p.lat)){SA.map.setView([p.lat,p.lng],14);$('s-map').scrollIntoView({block:'center',behavior:'smooth'})}}
+  else if(a==='toggle'&&p){const v=!p.visited;save({...p,visited:v,visitedAt:v?today():'',updatedBy:S.me}).then(()=>drawMarkers())}
+  else return false;return true}
+
 let openFolds=new Set();
 function render(){
   if(!S.me)return;
@@ -482,20 +626,23 @@ function render(){
   const v=$('view');
   openFolds=new Set([...v.querySelectorAll('details[open] summary')].map(s=>s.textContent.split(' (')[0]));
   const y=scrollY;
+  if(S.tab==='samedi'&&$('s-plan')){refreshSamedi();return}
   if(S.tab==='invites'&&$('g-list')){$('g-list').innerHTML=guestListHtml();$('g-chips').innerHTML=chipsHtml();$('g-kpis').innerHTML=guestKpis();return}
-  v.innerHTML=S.tab==='apercu'?overview():S.tab==='invites'?guestsView():pillarView(pil(S.tab));
+  v.innerHTML=S.tab==='apercu'?overview():S.tab==='invites'?guestsView():S.tab==='samedi'?samediView():pillarView(pil(S.tab));
+  if(S.tab==='samedi'){SA.map=null;SA.layer=null;mountMap()}
   v.querySelectorAll('details summary').forEach(s=>{if(openFolds.has(s.textContent.split(' (')[0]))s.parentElement.open=true});
   scrollTo(0,y);
 }
 function go(tab){if(tab!==S.tab)$('view').innerHTML='';S.tab=tab;ls.set('loft-tab',tab);try{if(location.hash!=='#'+tab)history.replaceState(null,'','#'+tab)}catch(e){}render();scrollTo(0,0)}
-{const h=location.hash.slice(1),t=ls.get('loft-tab');const ok=x=>x==='apercu'||x==='invites'||PILLARS.some(p=>p.id===x);S.tab=ok(h)?h:ok(t)?t:'apercu'}
-addEventListener('hashchange',()=>{const h=location.hash.slice(1);if((h==='apercu'||h==='invites'||PILLARS.some(p=>p.id===h))&&h!==S.tab){S.tab=h;render()}});
+{const h=location.hash.slice(1),t=ls.get('loft-tab');const ok=x=>x==='apercu'||x==='invites'||x==='samedi'||PILLARS.some(p=>p.id===x);S.tab=ok(h)?h:ok(t)?t:'apercu'}
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if((h==='apercu'||h==='invites'||h==='samedi'||PILLARS.some(p=>p.id===h))&&h!==S.tab){$('view').innerHTML='';S.tab=h;render()}});
 
 /* ---------- events ---------- */
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab)});
 $('view').addEventListener('click',async e=>{
   const tb=e.target.closest('[data-tab]');if(tb){go(tb.dataset.tab);return}
   const f=e.target.closest('[data-filter]');if(f){S.filter=f.dataset.filter;render();return}
+  if(S.tab==='samedi'&&samediClick(e))return;
   const gb=e.target.closest('[data-g]');if(gb){const act=gb.dataset.g;const id=gb.closest('[data-gid]')?.dataset.gid;const g=id&&S.items.get(id);
     if(act==='group'){G.group=gb.dataset.v;$('g-chips').innerHTML=chipsHtml();$('g-list').innerHTML=guestListHtml()}
     else if(act==='new')openGuest(null);
