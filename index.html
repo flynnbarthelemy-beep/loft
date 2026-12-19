@@ -197,6 +197,9 @@ textarea{min-height:70px;resize:vertical}
 .btl .q{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .btn.drink{min-height:36px;font-size:14px}
 .pair textarea{min-height:110px}
+.occh{margin:14px 0 6px;font:600 17px Outfit,sans-serif;display:flex;justify-content:space-between;gap:8px}
+.occh:first-child{margin-top:0}
+.occh span{font:400 14px Inter,sans-serif;color:var(--mute)}
 .sugg{display:grid;gap:8px;margin-top:12px}
 .sugg h4{margin:10px 0 2px;font:600 17px Outfit,sans-serif}
 .sg{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
@@ -320,6 +323,7 @@ textarea{min-height:70px;resize:vertical}
       <label class="f">Millésime / âge<input type="text" id="c-vintage" maxlength="30" autocomplete="off"></label>
     </div>
     <label class="f">Région / pays<input type="text" id="c-region" maxlength="120" autocomplete="off"></label>
+    <label class="f" id="c-occ-wrap" hidden>Occasion (mariage, naissance d’un enfant…)<input type="text" id="c-occ" list="c-occ-list" maxlength="80" autocomplete="off" placeholder="Ex. : Mariage 2025"><datalist id="c-occ-list"></datalist></label>
     <label class="f">Notes<textarea id="c-notes" maxlength="1000"></textarea></label>
     <label class="f">Photo<input type="file" id="c-file" accept="image/*"></label>
     <div class="acts">
@@ -439,7 +443,7 @@ async function remove(it){try{await rpc('loft_delete',{p_token:S.token,p_id:it.i
 
 /* ---------- render ---------- */
 function tabsHtml(){const t=[{id:'apercu',name:'Aujourd’hui',color:'#15171a'},...PILLARS];
-  return t.map(x=>`<button type="button" data-tab="${x.id}" class="${S.tab===x.id||((S.tab==='invites'||S.tab==='cave')&&x.id==='soin')||(S.tab==='samedi'&&x.id==='famille')?'on':''}" style="--c:${x.color}">${esc(x.name)}</button>`).join('')+
+  return t.map(x=>`<button type="button" data-tab="${x.id}" class="${S.tab===x.id||((S.tab==='invites'||S.tab==='cave')&&x.id==='soin')||((S.tab==='samedi'||S.tab==='paco')&&x.id==='famille')?'on':''}" style="--c:${x.color}">${esc(x.name)}</button>`).join('')+
   EXTRA_TABS.map(x=>`<button type="button" class="soon" title="Bientôt" aria-disabled="true">${esc(x.name)}</button>`).join('')}
 function statusHtml(){
   if(S.status==='slow')return`<p class="note" style="padding:10px 0">Les données mettent du temps à arriver…</p>`;
@@ -474,7 +478,7 @@ function pillarView(p){
   const td=today(),hDone=habits.filter(h=>(h.log||{})[td]).length;
   return`<section class="band" style="--p:${p.color}"><div class="in"><div><h2>${esc(p.name)}</h2><p>${esc(p.desc)}</p></div>
    <div class="kpis"><div class="kpi"><b>${goals.filter(g=>!g.done).length}</b><span>goals en cours</span></div><div class="kpi"><b>${open.length}</b><span>todos ouvertes</span></div><div class="kpi"><b>${hDone}/${habits.length}</b><span>habits aujourd’hui</span></div></div></div></section>
-  <main style="--p:${p.color}">${statusHtml()}${p.id==='soin'?guestCta()+caveCta():''}${p.id==='famille'?satCta():''}${filterHtml()}
+  <main style="--p:${p.color}">${statusHtml()}${p.id==='soin'?guestCta()+caveCta():''}${p.id==='famille'?satCta()+pacoCta():''}${filterHtml()}
   <div class="cols">
    <section class="col"><h3>Goals <small>${goals.length}</small><button type="button" class="btn sm pri" data-new="goal">+ Ajouter</button></h3>${goals.length?goals.map(goalCard).join(''):'<div class="empty">Aucun goal pour l’instant. Fixez un cap à 3–5 ans ou pour cette année.</div>'}</section>
    <section class="col"><h3>Todos <small>${open.length}</small><button type="button" class="btn sm pri" data-new="todo">+ Ajouter</button></h3>${open.length?open.map(t=>todoCard(t)).join(''):'<div class="empty">Rien à faire ici.</div>'}
@@ -680,51 +684,75 @@ const CTYPES=[
  {id:'cognac',n:'Cognacs',one:'Cognac',cat:'alcool',c:'#a0522d'},{id:'blended',n:'Blended',one:'Blended',cat:'alcool',c:'#c68a3a'},{id:'single_malt',n:'Single malt',one:'Single malt',cat:'alcool',c:'#9c6b1e'},{id:'irish',n:'Irish',one:'Irish',cat:'alcool',c:'#2f7d4a'},
  {id:'bourbon',n:'Bourbons',one:'Bourbon',cat:'alcool',c:'#b5651d'},{id:'rhum',n:'Rhums',one:'Rhum',cat:'alcool',c:'#6b3e26'},{id:'porto',n:'Portos',one:'Porto',cat:'alcool',c:'#5c1a33'},{id:'autre',n:'Autres alcools',one:'Autre alcool',cat:'alcool',c:'#6c757d'}];
 const ctype=id=>CTYPES.find(t=>t.id===id)||CTYPES[CTYPES.length-1];
-const C={cat:'vin',type:'',q:'',edit:null,photo:null,photos:{},asked:new Set(),aiOk:null,sugg:null,menu:'',busy:false};
-const bottles=()=>[...S.items.values()].filter(i=>i.kind==='bottle');
+const PHOTOS={},ASKED=new Set();
+const mkC=()=>({cat:'vin',type:'',occ:'',q:'',edit:null,photo:null,photos:PHOTOS,asked:ASKED,aiOk:null,sugg:null,menu:'',busy:false});
+const CS=mkC(),CP=mkC();let C=CS;
+const CAVES={cave:{kind:'bottle',pillar:'soin',title:'Cave',color:'#5c1a33',back:'soin',backName:'Soin des autres',cats:['vin','alcool'],drink:'Bue',
+  intro:'Vins et alcools en stock. Ajoutez par photo, retirez au fil des dégustations, et demandez des accords pour un menu.'},
+ paco:{kind:'pbottle',pillar:'famille',title:'Cave Paco',color:'#3d2a5c',back:'famille',backName:'Famille',cats:['vin'],drink:'Ouverte',occ:true,
+  intro:'Nos vins gardés dans la cave de Paco pour les grandes occasions : l’année de notre mariage, puis une année par enfant.'}};
+const isCave=t=>t==='cave'||t==='paco';
+const CV=()=>CAVES[S.tab==='paco'?'paco':'cave'];
+function useCave(){C=S.tab==='paco'?CP:CS}
+const bottles=()=>{const k=CV().kind;return[...S.items.values()].filter(i=>i.kind===k)};
+const occOf=b=>(b.occasion||'').trim()||'Sans occasion';
+function pacoCta(){const bs=[...S.items.values()].filter(i=>i.kind==='pbottle');const n=bs.reduce((t,b)=>t+qtyOf(b),0);const oc=new Set(bs.filter(b=>qtyOf(b)).map(occOf)).size;
+  return`<div class="gcta"><div><h3>Cave Paco</h3><p>${n} bouteille${n>1?'s':''} de garde${oc?' · '+oc+' occasion'+(oc>1?'s':''):''}</p></div><button type="button" class="btn pri" data-tab="paco">Ouvrir la cave Paco</button></div>`}
 const qtyOf=b=>Math.max(0,+b.qty||0);
 function caveCta(){const bs=bottles();const v=bs.filter(b=>ctype(b.type).cat==='vin').reduce((t,b)=>t+qtyOf(b),0),a=bs.filter(b=>ctype(b.type).cat==='alcool').reduce((t,b)=>t+qtyOf(b),0);
   return`<div class="gcta"><div><h3>Cave</h3><p>${v} bouteille${v>1?'s':''} de vin · ${a} bouteille${a>1?'s':''} d’alcool</p></div><button type="button" class="btn pri" data-tab="cave">Ouvrir la cave</button></div>`}
 function caveList(){let a=bottles().filter(b=>ctype(b.type).cat===C.cat);if(C.type)a=a.filter(b=>b.type===C.type);
-  if(C.q){const q=norm(C.q);a=a.filter(b=>norm([b.name,b.producer,b.region,b.vintage,ctype(b.type).one].join(' ')).includes(q))}
+  if(C.occ)a=a.filter(b=>occOf(b)===C.occ);
+  if(C.q){const q=norm(C.q);a=a.filter(b=>norm([b.name,b.producer,b.region,b.vintage,b.occasion,ctype(b.type).one].join(' ')).includes(q))}
+  if(CV().occ)return a.sort((x,y)=>occOf(x).localeCompare(occOf(y),'fr',{numeric:true})||(qtyOf(y)>0)-(qtyOf(x)>0)||CTYPES.indexOf(ctype(x.type))-CTYPES.indexOf(ctype(y.type))||String(x.name).localeCompare(String(y.name),'fr'));
   return a.sort((x,y)=>(qtyOf(y)>0)-(qtyOf(x)>0)||CTYPES.indexOf(ctype(x.type))-CTYPES.indexOf(ctype(y.type))||String(x.name).localeCompare(String(y.name),'fr'))}
 function btlRow(b){const t=ctype(b.type),q=qtyOf(b);const ph=C.photos[b.id];
   return`<div class="btl ${q?'':'zero'}" data-bid="${esc(b.id)}"><div class="ph" data-c="edit">${ph?`<img src="${esc(ph)}" alt="">`:'—'}</div>
    <div><div class="nm" data-c="edit">${esc(b.name)}${b.vintage?' '+esc(b.vintage):''}<small><span class="tdot" style="background:${t.c}"></span>${esc(t.one)}${b.producer?' · '+esc(b.producer):''}${b.region?' · '+esc(b.region):''}</small></div></div>
    <div class="q"><div class="step"><button type="button" data-c="minus" aria-label="Retirer une">−</button><span>${q}</span><button type="button" data-c="plus" aria-label="Ajouter une">+</button></div>
-   ${q?'<button type="button" class="btn sm drink" data-c="drink">Bue</button>':'<span class="note">épuisée</span>'}</div></div>`}
+   ${q?`<button type="button" class="btn sm drink" data-c="drink">${CV().drink}</button>`:'<span class="note">épuisée</span>'}</div></div>`}
 function caveListHtml(){const a=caveList();const n=a.reduce((t,b)=>t+qtyOf(b),0);
-  return`<p class="note" style="margin:0 0 10px">${n} bouteille${n>1?'s':''} · ${a.filter(b=>qtyOf(b)).length} référence${a.length>1?'s':''} en stock</p><div class="gl">${a.length?a.map(btlRow).join(''):'<div class="empty">Rien ici pour l’instant. Ajoutez une bouteille, par photo ou à la main.</div>'}</div>`}
-function caveChips(){const bs=bottles().filter(b=>ctype(b.type).cat===C.cat);const ts=CTYPES.filter(t=>t.cat===C.cat);
+  return`<p class="note" style="margin:0 0 10px">${n} bouteille${n>1?'s':''} · ${a.filter(b=>qtyOf(b)).length} référence${a.length>1?'s':''} en stock</p><div class="gl">${a.length?(CV().occ?occGroups(a):a.map(btlRow).join('')):'<div class="empty">Rien ici pour l’instant. Ajoutez une bouteille, par photo ou à la main.</div>'}</div>`}
+function occGroups(a){const g=new Map();a.forEach(b=>{const k=occOf(b);if(!g.has(k))g.set(k,[]);g.get(k).push(b)});
+  return[...g].map(([k,bs])=>{const n=bs.reduce((t,b)=>t+qtyOf(b),0);return`<div class="occh">${esc(k)}<span>${n} bouteille${n>1?'s':''}</span></div>`+bs.map(btlRow).join('')}).join('')}
+function occChips(){const bs=bottles();const m=new Map();bs.forEach(b=>m.set(occOf(b),(m.get(occOf(b))||0)+qtyOf(b)));
+  const ks=[...m.keys()].sort((x,y)=>x.localeCompare(y,'fr',{numeric:true}));if(ks.length<2&&!C.occ)return'';
+  return[['','Toutes occasions',bs.reduce((t,b)=>t+qtyOf(b),0)],...ks.map(k=>[k,k,m.get(k)])].map(([k,l,n])=>`<button type="button" data-c="occ" data-v="${esc(k)}" class="${C.occ===k?'on':''}">${esc(l)} (${n})</button>`).join('')}
+function caveChips(){const bs=bottles().filter(b=>ctype(b.type).cat===C.cat&&(!C.occ||occOf(b)===C.occ));const ts=CTYPES.filter(t=>t.cat===C.cat);
   return[['','Tous',bs.reduce((t,b)=>t+qtyOf(b),0)],...ts.map(t=>[t.id,t.n,bs.filter(b=>b.type===t.id).reduce((s,b)=>s+qtyOf(b),0)])].map(([k,l,n])=>`<button type="button" data-c="type" data-v="${k}" class="${C.type===k?'on':''}">${esc(l)} (${n})</button>`).join('')}
 function caveKpis(){const bs=bottles();const sum=f=>bs.filter(f).reduce((t,b)=>t+qtyOf(b),0);
+  if(CV().occ){const oc=new Set(bs.filter(b=>qtyOf(b)).map(occOf)).size,op=bs.reduce((t,b)=>t+(+b.drunk||0),0);
+   return`<div class="kpi"><b>${sum(()=>true)}</b><span>bouteilles en garde</span></div><div class="kpi"><b>${oc}</b><span>occasion${oc>1?'s':''}</span></div><div class="kpi"><b>${op}</b><span>ouverte${op>1?'s':''}</span></div>`}
   return`<div class="kpi"><b>${sum(b=>['rouge'].includes(b.type))}</b><span>rouges</span></div><div class="kpi"><b>${sum(b=>['blanc','rose'].includes(b.type))}</b><span>blancs et rosés</span></div><div class="kpi"><b>${sum(b=>ctype(b.type).cat==='alcool')}</b><span>alcools</span></div>`}
 function suggHtml(){const s=C.sugg;if(!s)return'';if(s.error)return`<p class="note" style="color:#c92a2a">${esc(s.error)}</p>`;
-  const blk=(t,arr)=>`<h4>${t}</h4>`+(arr&&arr.length?arr.map(x=>{const b=S.items.get(x.id);if(!b)return'';return`<div class="sg" data-bid="${esc(b.id)}"><div><b>${esc(b.name)}${b.vintage?' '+esc(b.vintage):''}</b><span>${esc(ctype(b.type).one)}${b.region?' · '+esc(b.region):''} · ${qtyOf(b)} en cave${x.why?' — '+esc(x.why):''}</span></div>${qtyOf(b)?'<button type="button" class="btn sm drink" data-c="drink">Bue</button>':''}</div>`}).join(''):'<div class="empty">Pas de bouteille adaptée en stock.</div>');
-  return`<div class="sugg">${blk('3 rouges',s.rouges)}${blk('3 blancs ou rosés',s.blancs_roses)}${blk('Pétillant ou porto',s.final)}${s.commentaire?`<p class="note">${esc(s.commentaire)}</p>`:''}${s.local?'<p class="note">Suggestion simple faite sans l’assistant IA (pas encore activé) : les bouteilles les plus nombreuses de chaque catégorie.</p>':''}</div>`}
-function caveView(){const p=pil('soin');
-  return`<section class="band" style="--p:#5c1a33"><div class="in"><div><h2>Cave</h2><p>Vins et alcools en stock. Ajoutez par photo, retirez au fil des dégustations, et demandez des accords pour un menu.</p></div>
+  const blk=(t,arr)=>`<h4>${t}</h4>`+(arr&&arr.length?arr.map(x=>{const b=S.items.get(x.id);if(!b)return'';return`<div class="sg" data-bid="${esc(b.id)}"><div><b>${esc(b.name)}${b.vintage?' '+esc(b.vintage):''}</b><span>${esc(ctype(b.type).one)}${b.region?' · '+esc(b.region):''} · ${qtyOf(b)} en cave${x.why?' — '+esc(x.why):''}</span></div>${qtyOf(b)?`<button type="button" class="btn sm drink" data-c="drink">${CV().drink}</button>`:''}</div>`}).join(''):'<div class="empty">Pas de bouteille adaptée en stock.</div>');
+  return`<div class="sugg">${blk('3 rouges',s.rouges)}${blk('3 blancs ou rosés',s.blancs_roses)}${blk(CV().occ?'Pétillant':'Pétillant ou porto',s.final)}${s.commentaire?`<p class="note">${esc(s.commentaire)}</p>`:''}${s.local?'<p class="note">Suggestion simple faite sans l’assistant IA (pas encore activé) : les bouteilles les plus nombreuses de chaque catégorie.</p>':''}</div>`}
+function caveView(){useCave();const K=CV();
+  return`<section class="band" style="--p:${K.color}"><div class="in"><div><h2>${K.title}</h2><p>${K.intro}</p></div>
    <div class="kpis" id="c-kpis">${caveKpis()}</div></div></section>
-  <main style="--p:#5c1a33">${statusHtml()}
-   <div class="gbar"><button type="button" class="btn ghost" data-tab="soin">← Soin des autres</button><input type="search" id="c-q" placeholder="Rechercher une bouteille" value="${esc(C.q)}" autocomplete="off"><button type="button" class="btn pri" data-c="snap">Ajouter par photo</button><button type="button" class="btn" data-c="new">+ Ajouter à la main</button></div>
+  <main style="--p:${K.color}">${statusHtml()}
+   <div class="gbar"><button type="button" class="btn ghost" data-tab="${K.back}">← ${K.backName}</button><input type="search" id="c-q" placeholder="Rechercher une bouteille" value="${esc(C.q)}" autocomplete="off"><button type="button" class="btn pri" data-c="snap">Ajouter par photo</button><button type="button" class="btn" data-c="new">+ Ajouter à la main</button></div>
    <div class="sgrid">
-    <section class="col"><div class="seg" role="group" aria-label="Catégorie" style="margin-bottom:10px"><button type="button" data-c="cat" data-v="vin" class="${C.cat==='vin'?'on':''}">Vins</button><button type="button" data-c="cat" data-v="alcool" class="${C.cat==='alcool'?'on':''}">Alcools</button></div>
-     <div class="chips" id="c-chips">${caveChips()}</div><div id="c-list">${caveListHtml()}</div></section>
+    <section class="col">${K.cats.length>1?`<div class="seg" role="group" aria-label="Catégorie" style="margin-bottom:10px"><button type="button" data-c="cat" data-v="vin" class="${C.cat==='vin'?'on':''}">Vins</button><button type="button" data-c="cat" data-v="alcool" class="${C.cat==='alcool'?'on':''}">Alcools</button></div>`:''}
+     ${K.occ?`<div class="chips" id="c-occs">${occChips()}</div>`:''}<div class="chips" id="c-chips">${caveChips()}</div><div id="c-list">${caveListHtml()}</div></section>
     <section class="col pair"><h3>Accords pour un menu</h3>
      <label class="f">Le menu<textarea id="c-menu" placeholder="Ex. : apéritif, foie gras, magret de canard aux cèpes, fromages, tarte aux poires" maxlength="3000">${esc(C.menu)}</textarea></label>
      <div class="acts"><button type="button" class="btn pri" data-c="pair" ${C.busy?'disabled':''}>${C.busy?'Réflexion…':'Proposer les vins'}</button></div>
      <div id="c-sugg">${suggHtml()}</div></section>
    </div></main>`}
 async function loadPhotos(){const ids=bottles().map(b=>b.id).filter(id=>b_has(id)&&!(id in C.photos)&&!C.asked.has(id)).slice(0,100);if(!ids.length)return;ids.forEach(i=>C.asked.add(i));
-  try{const r=await rpc('loft_photo_get',{p_token:S.token,p_ids:ids});Object.assign(C.photos,r||{});if(S.tab==='cave'&&$('c-list'))$('c-list').innerHTML=caveListHtml()}catch(e){ids.forEach(i=>C.asked.delete(i))}}
+  try{const r=await rpc('loft_photo_get',{p_token:S.token,p_ids:ids});Object.assign(C.photos,r||{});if(isCave(S.tab)&&$('c-list'))$('c-list').innerHTML=caveListHtml()}catch(e){ids.forEach(i=>C.asked.delete(i))}}
 const b_has=id=>!!S.items.get(id)?.photo;
-function refreshCave(){$('c-list').innerHTML=caveListHtml();$('c-chips').innerHTML=caveChips();$('c-kpis').innerHTML=caveKpis();if(!C.busy)$('c-sugg').innerHTML=suggHtml();loadPhotos()}
+function refreshCave(){useCave();if($('c-occs'))$('c-occs').innerHTML=occChips();$('c-list').innerHTML=caveListHtml();$('c-chips').innerHTML=caveChips();$('c-kpis').innerHTML=caveKpis();if(!C.busy)$('c-sugg').innerHTML=suggHtml();loadPhotos()}
 function resizeImg(file,max,q){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',q))};img.onerror=()=>{URL.revokeObjectURL(u);rej()};img.src=u})}
 async function callAI(body){const r=await fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPA_KEY},body:JSON.stringify({...body,token:S.token})});
   if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}return r.json()}
-function openBottle(b,prefill){C.edit=b?{...b}:{kind:'bottle',pillar:'soin',type:C.type||(C.cat==='vin'?'rouge':'single_malt'),qty:1,private:false,...(prefill||{})};
+function openBottle(b,prefill){const K=CV();const lastOcc=bottles().slice().sort((x,y)=>String(y.createdAt||'').localeCompare(String(x.createdAt||'')))[0];
+  C.edit=b?{...b}:{kind:K.kind,pillar:K.pillar,type:C.type||(C.cat==='vin'?'rouge':'single_malt'),qty:1,private:false,...(K.occ?{occasion:C.occ||(lastOcc&&lastOcc.occasion)||'Mariage 2025'}:{}),...(prefill||{})};
+  if(K.occ&&ctype(C.edit.type).cat!=='vin')C.edit.type='rouge';
+  $('c-occ-wrap').hidden=!K.occ;$('c-occ').value=C.edit.occasion||'';$('c-occ-list').innerHTML=K.occ?[...new Set([...bottles().map(x=>(x.occasion||'').trim()).filter(Boolean),'Mariage 2025'])].map(o=>`<option value="${esc(o)}">`).join(''):'';
   if(!b)C.photo=prefill?.__photo||null;else C.photo=null;const e=C.edit;
-  $('cdt').textContent=b?'Modifier la bouteille':'Nouvelle bouteille';$('c-type').innerHTML=['vin','alcool'].map(cat=>`<optgroup label="${cat==='vin'?'Vins':'Alcools'}">${CTYPES.filter(t=>t.cat===cat).map(t=>`<option value="${t.id}">${esc(t.one)}</option>`).join('')}</optgroup>`).join('');
+  $('cdt').textContent=b?'Modifier la bouteille':'Nouvelle bouteille';$('c-type').innerHTML=K.cats.map(cat=>`<optgroup label="${cat==='vin'?'Vins':'Alcools'}">${CTYPES.filter(t=>t.cat===cat).map(t=>`<option value="${t.id}">${esc(t.one)}</option>`).join('')}</optgroup>`).join('');
   $('c-type').value=ctype(e.type).id;$('c-qty').value=e.qty??1;$('c-name').value=e.name||'';$('c-producer').value=e.producer||'';$('c-vintage').value=e.vintage||'';$('c-region').value=e.region||'';$('c-notes').value=e.notes||'';$('c-file').value='';
   const ph=C.photo||(b&&C.photos[b.id]);$('c-photo-prev').hidden=!ph;if(ph)$('c-photo-prev').src=ph;$('c-ainote').textContent=prefill?.__note||'';$('c-del').hidden=!b;$('cdlg').showModal()}
 $('c-cancel').onclick=()=>$('cdlg').close();
@@ -733,7 +761,7 @@ $('c-del').onclick=async()=>{const b=$('c-del');if(b.dataset.sure!=='1'){b.datas
   b.dataset.sure='';b.textContent='Supprimer';const it=S.items.get(C.edit.id);$('cdlg').close();if(it){await remove(it);if(it.photo)rpc('loft_photo_put',{p_token:S.token,p_id:it.id,p_data:''}).catch(()=>{})}};
 $('cdlg').addEventListener('close',()=>{$('c-del').dataset.sure='';$('c-del').textContent='Supprimer'});
 $('cfrm').addEventListener('submit',async e=>{e.preventDefault();const n=$('c-name').value.trim();if(!n)return;const ed={...C.edit};delete ed.__photo;delete ed.__note;
-  const b={...ed,id:ed.id||uuid4(),type:$('c-type').value,qty:Math.max(0,Math.min(999,+$('c-qty').value||0)),name:n,producer:$('c-producer').value.trim(),vintage:$('c-vintage').value.trim(),region:$('c-region').value.trim(),notes:$('c-notes').value.trim(),owner:ed.owner||S.me,createdAt:ed.createdAt||new Date().toISOString(),updatedBy:S.me};
+  const b={...ed,id:ed.id||uuid4(),type:$('c-type').value,qty:Math.max(0,Math.min(999,+$('c-qty').value||0)),name:n,producer:$('c-producer').value.trim(),vintage:$('c-vintage').value.trim(),region:$('c-region').value.trim(),notes:$('c-notes').value.trim(),...(CV().occ?{occasion:$('c-occ').value.trim()}:{}),owner:ed.owner||S.me,createdAt:ed.createdAt||new Date().toISOString(),updatedBy:S.me};
   $('c-save').disabled=true;
   if(C.photo){try{await rpc('loft_photo_put',{p_token:S.token,p_id:b.id,p_data:C.photo});b.photo=true;C.photos[b.id]=C.photo}catch(err){toast('Photo non enregistrée (mise à jour de la base à faire)')}}
   const ok=await save(b);$('c-save').disabled=false;if(ok){$('cdlg').close();C.photo=null}});
@@ -745,10 +773,10 @@ $('c-snap').onchange=async()=>{const f=$('c-snap').files[0];$('c-snap').value=''
     else pre.__note='Étiquette non reconnue : complétez à la main.'}
   catch(err){C.aiOk=false;pre.__note=err.status===404?'Lecture automatique pas encore activée : complétez à la main.':'Lecture automatique indisponible : complétez à la main.'}
   openBottle(null,pre)};
-function localPairing(){const inS=bottles().filter(b=>qtyOf(b));const top=(f,n)=>inS.filter(f).sort((a,b)=>qtyOf(b)-qtyOf(a)).slice(0,n).map(b=>({id:b.id,why:''}));
+function localPairing(){const inS=bottles().filter(b=>qtyOf(b)&&(!C.occ||occOf(b)===C.occ));const top=(f,n)=>inS.filter(f).sort((a,b)=>qtyOf(b)-qtyOf(a)).slice(0,n).map(b=>({id:b.id,why:''}));
   return{rouges:top(b=>b.type==='rouge',3),blancs_roses:top(b=>b.type==='blanc'||b.type==='rose',3),final:top(b=>b.type==='petillant'||b.type==='porto',1),commentaire:'',local:true}}
 async function doPairing(){const menu=$('c-menu').value.trim();C.menu=menu;if(!menu){toast('Écrivez le menu d’abord');return}
-  const stock=bottles().filter(b=>qtyOf(b)&&['rouge','blanc','rose','petillant','porto'].includes(b.type)).map(b=>({id:b.id,type:b.type,name:b.name,producer:b.producer||'',vintage:b.vintage||'',region:b.region||'',qty:qtyOf(b)}));
+  const stock=bottles().filter(b=>qtyOf(b)&&(!C.occ||occOf(b)===C.occ)&&['rouge','blanc','rose','petillant','porto'].includes(b.type)).map(b=>({id:b.id,type:b.type,name:b.name,producer:b.producer||'',vintage:b.vintage||'',region:b.region||'',qty:qtyOf(b),...(b.occasion?{notes:'Gardée pour : '+b.occasion}:{})}));
   if(!stock.length){C.sugg={error:'Aucun vin en stock pour l’instant.'};$('c-sugg').innerHTML=suggHtml();return}
   C.busy=true;{const pb=document.querySelector('[data-c="pair"]');if(pb){pb.disabled=true;pb.textContent='Réflexion…'}}
   try{C.sugg=await callAI({action:'pairing',menu,stock});C.aiOk=true}catch(err){C.sugg=localPairing()}
@@ -759,12 +787,13 @@ function bumpQty(b,d){const n=Math.max(0,(b.id in qPending?qPending[b.id]:qtyOf(
   clearTimeout(qTimers[b.id]);qTimers[b.id]=setTimeout(async()=>{const cur=S.items.get(b.id);const v=qPending[b.id];if(cur){const drunk=Math.max(0,qtyOf(cur)-v);await save({...cur,qty:v,drunk:(+cur.drunk||0)+drunk,lastDrunk:drunk?today():(cur.lastDrunk||''),updatedBy:S.me})}if(qPending[b.id]===v)delete qPending[b.id]},600)}
 function caveClick(e){const b=e.target.closest('[data-c]');if(!b)return false;const a=b.dataset.c;const bid=b.closest('[data-bid]')?.dataset.bid;const it=bid&&S.items.get(bid);
   if(a==='cat'){C.cat=b.dataset.v;C.type='';$('view').innerHTML='';render()}
+  else if(a==='occ'){C.occ=b.dataset.v;$('c-occs').innerHTML=occChips();$('c-chips').innerHTML=caveChips();$('c-list').innerHTML=caveListHtml()}
   else if(a==='type'){C.type=b.dataset.v;$('c-chips').innerHTML=caveChips();$('c-list').innerHTML=caveListHtml()}
   else if(a==='new')openBottle(null);
   else if(a==='snap')$('c-snap').click();
   else if(a==='edit'&&it)openBottle(it);
   else if(a==='plus'&&it)bumpQty(it,1);
-  else if((a==='minus'||a==='drink')&&it){bumpQty(it,-1);if(a==='drink')toast('Une bouteille de moins : '+it.name)}
+  else if((a==='minus'||a==='drink')&&it){bumpQty(it,-1);if(a==='drink')toast((CV().occ?'Bouteille ouverte : ':'Une bouteille de moins : ')+it.name)}
   else if(a==='pair')doPairing();
   else return false;return true}
 $('view').addEventListener('input',e=>{if(e.target.id==='c-q'){C.q=e.target.value;$('c-list').innerHTML=caveListHtml()}else if(e.target.id==='c-menu')C.menu=e.target.value});
@@ -777,17 +806,18 @@ function render(){
   openFolds=new Set([...v.querySelectorAll('details[open] summary')].map(s=>s.textContent.split(' (')[0]));
   const y=scrollY;
   if(S.tab==='samedi'&&$('s-plan')){refreshSamedi();return}
-  if(S.tab==='cave'&&$('c-list')){refreshCave();return}
+  if(isCave(S.tab)&&$('c-list')&&$('view').dataset.v===S.tab){refreshCave();return}
   if(S.tab==='invites'&&$('g-list')){$('g-list').innerHTML=guestListHtml();$('g-chips').innerHTML=chipsHtml();$('g-kpis').innerHTML=guestKpis();return}
-  v.innerHTML=S.tab==='apercu'?overview():S.tab==='invites'?guestsView():S.tab==='samedi'?samediView():S.tab==='cave'?caveView():pillarView(pil(S.tab));
-  if(S.tab==='cave')loadPhotos();
+  v.innerHTML=S.tab==='apercu'?overview():S.tab==='invites'?guestsView():S.tab==='samedi'?samediView():isCave(S.tab)?caveView():pillarView(pil(S.tab));
+  v.dataset.v=S.tab;
+  if(isCave(S.tab))loadPhotos();
   if(S.tab==='samedi'){SA.map=null;SA.layer=null;mountMap()}
   v.querySelectorAll('details summary').forEach(s=>{if(openFolds.has(s.textContent.split(' (')[0]))s.parentElement.open=true});
   scrollTo(0,y);
 }
 function go(tab){if(tab!==S.tab)$('view').innerHTML='';S.tab=tab;ls.set('loft-tab',tab);try{if(location.hash!=='#'+tab)history.replaceState(null,'','#'+tab)}catch(e){}render();scrollTo(0,0)}
-{const h=location.hash.slice(1),t=ls.get('loft-tab');const ok=x=>x==='apercu'||x==='invites'||x==='samedi'||x==='cave'||PILLARS.some(p=>p.id===x);S.tab=ok(h)?h:ok(t)?t:'apercu'}
-addEventListener('hashchange',()=>{const h=location.hash.slice(1);if((h==='apercu'||h==='invites'||h==='samedi'||h==='cave'||PILLARS.some(p=>p.id===h))&&h!==S.tab){$('view').innerHTML='';S.tab=h;render()}});
+{const h=location.hash.slice(1),t=ls.get('loft-tab');const ok=x=>x==='apercu'||x==='invites'||x==='samedi'||isCave(x)||PILLARS.some(p=>p.id===x);S.tab=ok(h)?h:ok(t)?t:'apercu'}
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if((h==='apercu'||h==='invites'||h==='samedi'||isCave(h)||PILLARS.some(p=>p.id===h))&&h!==S.tab){$('view').innerHTML='';S.tab=h;render()}});
 
 /* ---------- events ---------- */
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab)});
@@ -795,7 +825,7 @@ $('view').addEventListener('click',async e=>{
   const tb=e.target.closest('[data-tab]');if(tb){go(tb.dataset.tab);return}
   const f=e.target.closest('[data-filter]');if(f){S.filter=f.dataset.filter;render();return}
   if(S.tab==='samedi'&&samediClick(e))return;
-  if(S.tab==='cave'&&caveClick(e))return;
+  if(isCave(S.tab)&&caveClick(e))return;
   const gb=e.target.closest('[data-g]');if(gb){const act=gb.dataset.g;const id=gb.closest('[data-gid]')?.dataset.gid;const g=id&&S.items.get(id);
     if(act==='group'){G.group=gb.dataset.v;$('g-chips').innerHTML=chipsHtml();$('g-list').innerHTML=guestListHtml()}
     else if(act==='new')openGuest(null);
