@@ -285,11 +285,10 @@ textarea{min-height:70px;resize:vertical}
       <label class="f">Nom<input type="text" id="g-nom" required maxlength="80" autocomplete="off"></label>
       <label class="f">Prénom<input type="text" id="g-prenom" maxlength="80" autocomplete="off"></label>
     </div>
-    <div class="row">
-      <label class="f">Groupe<input type="text" id="g-group" list="g-groups" maxlength="60" autocomplete="off"></label>
-      <label class="f">Nombre de personnes<input type="number" id="g-nb" min="0" max="30" inputmode="numeric"></label>
-    </div>
-    <datalist id="g-groups"></datalist>
+    <label class="f">Nombre de personnes<input type="number" id="g-nb" min="0" max="30" inputmode="numeric"></label>
+    <div class="f" style="font-size:14px;font-weight:600">Groupes <span class="note">(plusieurs possibles)</span></div>
+    <div class="chips" id="g-groups" style="flex-wrap:wrap;overflow:visible;--p:#b07d00"></div>
+    <label class="f">Nouveau groupe<input type="text" id="g-newgroup" maxlength="60" autocomplete="off" placeholder="Laisser vide si inutile"></label>
     <label class="f">Notes<textarea id="g-notes" maxlength="1000"></textarea></label>
     <div class="f" style="font-size:14px;font-weight:600">Visites <span class="note" id="g-vcount"></span></div>
     <div class="vlist" id="g-visits"></div>
@@ -567,47 +566,56 @@ function overview(){
 const G={q:'',group:'',sel:new Set(),edit:null,visitFor:[]};
 const guests=()=>[...S.items.values()].filter(i=>i.kind==='guest');
 const lastVisit=g=>(g.visits||[]).reduce((a,b)=>b>a?b:a,'');
-const groupsOf=()=>{const m=new Map();for(const g of guests())if(g.group&&!m.has(g.group))m.set(g.group,g.order??0);return[...m.keys()]};
+const gGroups=g=>Array.isArray(g.groups)&&g.groups.length?g.groups:(g.group?[g.group]:[]);
+const groupsOf=()=>{const m=new Map();for(const g of guests())for(const x of gGroups(g))if(!m.has(x))m.set(x,g.order??0);return[...m.keys()]};
+/* Fréquence voulue par groupe : Le Chambon 1x/an, Lyon et St Etienne 1x/10 ans, les autres 1x dans la vie. Plusieurs groupes : le délai le plus court. */
+const groupDays=x=>{const n=norm(x);return/chambon/.test(n)?365:/lyon|st[ -]?etienne|saint[ -]?etienne/.test(n)?3650:Infinity};
+const guestDays=g=>Math.min(Infinity,...gGroups(g).map(groupDays));
+const ruleTxt=d=>d===365?'1x/an':d===3650?'1x/10 ans':'1x dans la vie';
+const isDue=g=>{const lv=lastVisit(g);if(!lv)return true;const d=guestDays(g);return d!==Infinity&&lv<addDaysK(today(),-d)};
+const addDaysK=(s,n)=>{const d=parseDk(s);d.setDate(d.getDate()+n);return dk(d)};
 function ago(d){if(!d)return'jamais reçus';const days=Math.round((parseDk(today())-parseDk(d))/864e5);if(days<=0)return"aujourd’hui";if(days<31)return'il y a '+days+' j';const mo=Math.round(days/30.4);return mo<12?'il y a '+mo+' mois':'il y a '+(Math.round(mo/12*10)/10).toString().replace('.',',')+' an'+(mo>=24?'s':'')}
 const fmtLong=s=>s?parseDk(s).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'}):'';
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function sortedGuests(){
-  let a=guests();if(G.group)a=a.filter(g=>g.group===G.group);
-  if(G.q){const q=norm(G.q);a=a.filter(g=>norm(g.nom+' '+g.prenom+' '+g.group).includes(q))}
-  return a.sort((x,y)=>lastVisit(x).localeCompare(lastVisit(y))||String(x.nom).localeCompare(String(y.nom),'fr')||String(x.prenom).localeCompare(String(y.prenom),'fr'))}
-function guestCta(){const gs=guests();const never=gs.filter(g=>!lastVisit(g)).length;const old=gs.filter(g=>lastVisit(g)&&lastVisit(g)<dk(new Date(Date.now()-180*864e5))).length;
-  return`<div class="gcta"><div><h3>Suivi des invités</h3><p>${gs.length} familles · ${never} jamais reçues · ${old} pas reçues depuis plus de 6 mois</p></div><button type="button" class="btn pri" data-tab="invites">Ouvrir le suivi des invités</button></div>`}
-function guestRow(g){const lv=lastVisit(g),old=!lv||lv<dk(new Date(Date.now()-180*864e5));const n=(g.visits||[]).length;
+  let a=guests();if(G.group)a=a.filter(g=>gGroups(g).includes(G.group));
+  if(G.q){const q=norm(G.q);a=a.filter(g=>norm(g.nom+' '+g.prenom+' '+gGroups(g).join(' ')).includes(q))}
+  return a.sort((x,y)=>isDue(y)-isDue(x)||lastVisit(x).localeCompare(lastVisit(y))||String(x.nom).localeCompare(String(y.nom),'fr')||String(x.prenom).localeCompare(String(y.prenom),'fr'))}
+function guestCta(){const gs=guests();const never=gs.filter(g=>!lastVisit(g)).length;const due=gs.filter(isDue).length;
+  return`<div class="gcta"><div><h3>Suivi des invités</h3><p>${gs.length} familles · ${due} à inviter (dont ${never} jamais reçues)</p></div><button type="button" class="btn pri" data-tab="invites">Ouvrir le suivi des invités</button></div>`}
+function guestRow(g){const lv=lastVisit(g),old=isDue(g);const n=(g.visits||[]).length;const dd=guestDays(g);
   return`<div class="gr ${G.sel.has(g.id)?'sel':''}" data-gid="${esc(g.id)}">
    <input type="checkbox" class="gsel" data-g="sel" ${G.sel.has(g.id)?'checked':''} aria-label="Sélectionner">
-   <div><div class="nm" data-g="edit">${esc(g.nom)} ${esc(g.prenom||'')} <small>· ${esc(g.group||'Sans groupe')}</small></div>
+   <div><div class="nm" data-g="edit">${esc(g.nom)} ${esc(g.prenom||'')} <small>· ${esc(gGroups(g).join(' + ')||'Sans groupe')} · ${ruleTxt(dd)}</small></div>
    <div class="lv"><b class="${old?'old':''}">${esc(ago(lv))}</b>${lv?' · '+esc(fmtLong(lv)):''} · ${n} visite${n>1?'s':''}</div></div>
    <div class="step" aria-label="Nombre de personnes"><button type="button" data-g="minus" aria-label="Moins">−</button><span title="Personnes">${nbOf(g)??'?'}</span><button type="button" data-g="plus" aria-label="Plus">+</button></div>
    <button type="button" class="btn sm pri rec" data-g="visit">On les a reçus</button></div>`}
 function guestListHtml(){const a=sortedGuests();const people=a.reduce((t,g)=>t+(+nbOf(g)||0),0);
-  return`<p class="note" style="margin:0 0 10px">${a.length} famille${a.length>1?'s':''} · ${people} personnes renseignées · triées de la visite la plus ancienne à la plus récente</p>
+  return`<p class="note" style="margin:0 0 10px">${a.length} famille${a.length>1?'s':''} · ${people} personnes renseignées · à inviter d’abord, puis de la visite la plus ancienne à la plus récente</p>
   <div class="gl">${a.length?a.map(guestRow).join(''):'<div class="empty">Aucune famille ne correspond.</div>'}</div>
   ${G.sel.size?`<div class="selbar"><b>${G.sel.size} sélectionnée${G.sel.size>1?'s':''}</b><button type="button" class="btn sm pri" data-g="visitsel">Ajouter une visite</button><button type="button" class="btn sm" data-g="clearsel">Annuler la sélection</button></div>`:''}`}
 function chipsHtml(){return['',...groupsOf()].map(x=>`<button type="button" data-g="group" data-v="${esc(x)}" class="${G.group===x?'on':''}">${esc(x||'Tous')}</button>`).join('')}
 function guestsView(){const p=pil('soin');
-  return`<section class="band" style="--p:${p.color}"><div class="in"><div><h2>Invités</h2><p>Qui recevoir ensuite : les familles qu’on n’a pas vues depuis le plus longtemps sont en haut.</p></div>
+  return`<section class="band" style="--p:${p.color}"><div class="in"><div><h2>Invités</h2><p>Qui recevoir ensuite : en rouge et en haut, les familles jamais reçues ou dont le délai est dépassé (Le Chambon 1x/an, Lyon et St Etienne 1x/10 ans, les autres 1x dans la vie).</p></div>
    <div class="kpis" id="g-kpis">${guestKpis()}</div></div></section>
   <main style="--p:${p.color}">${statusHtml()}
    <div class="gbar"><button type="button" class="btn ghost" data-tab="soin">← Soin des autres</button><input type="search" id="g-q" placeholder="Rechercher un nom ou un groupe" value="${esc(G.q)}" autocomplete="off"><button type="button" class="btn pri" data-g="new">+ Ajouter une ligne</button></div>
    <div class="chips" id="g-chips">${chipsHtml()}</div>
    <div id="g-list">${guestListHtml()}</div></main>`}
 function guestKpis(){const gs=guests();const y=String(new Date().getFullYear());const yv=gs.reduce((t,g)=>t+(g.visits||[]).filter(v=>v.startsWith(y)).length,0);
-  return`<div class="kpi"><b>${gs.length}</b><span>familles</span></div><div class="kpi"><b>${gs.filter(g=>!lastVisit(g)).length}</b><span>jamais reçues</span></div><div class="kpi"><b>${yv}</b><span>visites en ${y}</span></div>`}
+  return`<div class="kpi"><b>${gs.length}</b><span>familles</span></div><div class="kpi"><b>${gs.filter(isDue).length}</b><span>à inviter</span></div><div class="kpi"><b>${yv}</b><span>visites en ${y}</span></div>`}
 async function saveGuest(g){return save({...g,updatedBy:S.me})}
 const nbTimers={},nbPending={};
 const nbOf=g=>g.id in nbPending?nbPending[g.id]:g.nb;
 function bumpNb(g,d){const n=Math.max(0,Math.min(30,(+nbOf(g)||0)+d));nbPending[g.id]=n;
   const row=document.querySelector(`[data-gid="${CSS.escape(g.id)}"] .step span`);if(row)row.textContent=n;
   clearTimeout(nbTimers[g.id]);nbTimers[g.id]=setTimeout(async()=>{const cur=S.items.get(g.id);const v=nbPending[g.id];if(cur)await saveGuest({...cur,nb:v});if(nbPending[g.id]===v)delete nbPending[g.id]},700)}
-function openGuest(g){G.edit=g?{...g,visits:[...(g.visits||[])]}:{kind:'guest',pillar:'soin',group:G.group||'',visits:[],nb:null};
-  $('gdt').textContent=g?'Modifier la famille':'Nouvelle famille';$('g-nom').value=G.edit.nom||'';$('g-prenom').value=G.edit.prenom||'';$('g-group').value=G.edit.group||'';
+function openGuest(g){G.edit=g?{...g,visits:[...(g.visits||[])],groups:[...gGroups(g)]}:{kind:'guest',pillar:'soin',groups:G.group?[G.group]:[],visits:[],nb:null};
+  $('gdt').textContent=g?'Modifier la famille':'Nouvelle famille';$('g-nom').value=G.edit.nom||'';$('g-prenom').value=G.edit.prenom||'';$('g-newgroup').value='';drawGroups();
   $('g-nb').value=G.edit.nb??'';$('g-notes').value=G.edit.notes||'';$('g-newdate').value=today();$('g-del').hidden=!g;
-  $('g-groups').innerHTML=groupsOf().map(x=>`<option value="${esc(x)}"></option>`).join('');drawVisits();$('gdlg').showModal()}
+  drawVisits();$('gdlg').showModal()}
+function drawGroups(){const all=[...new Set([...groupsOf(),...G.edit.groups])];$('g-groups').innerHTML=all.map(x=>`<button type="button" data-gg="${esc(x)}" class="${G.edit.groups.includes(x)?'on':''}" aria-pressed="${G.edit.groups.includes(x)}">${esc(x)}</button>`).join('')}
+$('g-groups').addEventListener('click',e=>{const b=e.target.closest('[data-gg]');if(!b)return;const x=b.dataset.gg;G.edit.groups=G.edit.groups.includes(x)?G.edit.groups.filter(y=>y!==x):[...G.edit.groups,x];drawGroups()});
 function drawVisits(){const v=[...G.edit.visits].sort().reverse();$('g-vcount').textContent='('+v.length+')';
   $('g-visits').innerHTML=v.length?v.map(d=>`<span>${esc(fmtLong(d))}<button type="button" data-d="${esc(d)}" aria-label="Retirer cette date">×</button></span>`).join(''):'<span style="padding:4px 10px">Aucune visite</span>'}
 $('g-visits').addEventListener('click',e=>{const b=e.target.closest('button[data-d]');if(!b)return;G.edit.visits=G.edit.visits.filter(x=>x!==b.dataset.d);drawVisits()});
@@ -617,7 +625,7 @@ $('g-del').onclick=async()=>{const b=$('g-del');if(b.dataset.sure!=='1'){b.datas
   b.dataset.sure='';b.textContent='Supprimer';const it=S.items.get(G.edit.id);$('gdlg').close();if(it)await remove(it)};
 $('gdlg').addEventListener('close',()=>{$('g-del').dataset.sure='';$('g-del').textContent='Supprimer'});
 $('gfrm').addEventListener('submit',async e=>{e.preventDefault();const nom=$('g-nom').value.trim();if(!nom)return;
-  const nbv=$('g-nb').value;const g={...G.edit,id:G.edit.id||uuid4(),nom:nom.toUpperCase(),prenom:$('g-prenom').value.trim(),group:$('g-group').value.trim(),nb:nbv===''?null:Math.max(0,Math.min(30,+nbv)),notes:$('g-notes').value.trim(),visits:[...new Set(G.edit.visits)].sort(),private:false,owner:G.edit.owner||S.me,createdAt:G.edit.createdAt||new Date().toISOString()};
+  const nbv=$('g-nb').value;const g={...G.edit,id:G.edit.id||uuid4(),nom:nom.toUpperCase(),prenom:$('g-prenom').value.trim(),...(()=>{const ng=$('g-newgroup').value.trim();const gs=[...new Set([...G.edit.groups,...(ng?[ng]:[])])];return{groups:gs,group:gs[0]||''}})(),nb:nbv===''?null:Math.max(0,Math.min(30,+nbv)),notes:$('g-notes').value.trim(),visits:[...new Set(G.edit.visits)].sort(),private:false,owner:G.edit.owner||S.me,createdAt:G.edit.createdAt||new Date().toISOString()};
   $('g-save').disabled=true;const ok=await saveGuest(g);$('g-save').disabled=false;if(ok)$('gdlg').close()});
 function openVisit(ids){G.visitFor=ids;const gs=ids.map(i=>S.items.get(i)).filter(Boolean);
   $('vdt').textContent=gs.length>1?'Ajouter une visite à '+gs.length+' familles':'On les a reçus';
