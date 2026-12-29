@@ -93,11 +93,12 @@ main{max-width:1240px;margin:auto;padding:16px 16px 60px}
 .prog{height:8px;background:var(--bg2);border-radius:6px;overflow:hidden;margin-top:8px}
 .prog i{display:block;height:100%;background:var(--p);border-radius:6px}
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}
-.days button{border:1px solid var(--line);background:var(--card);border-radius:9px;min-height:40px;font-size:11px;line-height:1.1;color:var(--mute);padding:2px 0}
-.days button b{display:block;font-size:13px;color:var(--ink)}
-.days button.on{background:var(--p);border-color:var(--p);color:var(--pk)}
-.days button.on b{color:var(--pk)}
-.days button.today{outline:2px solid var(--ink);outline-offset:-2px}
+.days>span{text-align:center}
+.days button,.days>span{border:1px solid var(--line);background:var(--card);border-radius:9px;min-height:40px;font-size:11px;line-height:1.1;color:var(--mute);padding:2px 0}
+.days button b,.days>span b{display:block;font-size:13px;color:var(--ink)}
+.days button.on,.days>span.on{background:var(--p);border-color:var(--p);color:var(--pk)}
+.days button.on b,.days>span.on b{color:var(--pk)}
+.days button.today,.days>span.today{outline:2px solid var(--ink);outline-offset:-2px}
 details.fold summary{cursor:pointer;color:var(--mute);font-size:14px;padding:6px 4px;min-height:32px}
 
 /* overview */
@@ -269,6 +270,7 @@ textarea{min-height:70px;resize:vertical}
       <label class="f">Fréquence<select id="f-freq"><option value="daily">Chaque jour</option><option value="weekly">X fois par semaine</option></select></label>
       <label class="f" id="w-target">Fois par semaine<input type="number" id="f-target" min="1" max="7" value="3"></label>
     </div>
+    <div id="w-viewers" hidden><div class="f" style="font-size:14px;font-weight:600">Visible en lecture seule par</div><div class="chips" id="f-viewers" style="flex-wrap:wrap;overflow:visible;--p:#1c1f24;margin:6px 0 0"></div></div>
     <label class="sw"><input type="checkbox" id="f-private"><span>Privé<small id="privnote">Visible uniquement avec votre PIN</small></span></label>
     <div class="acts">
       <button type="button" class="btn" id="f-del" style="color:#c92a2a">Supprimer</button>
@@ -453,10 +455,12 @@ async function press(k){
 $('keys').addEventListener('click',e=>{const b=e.target.closest('button');if(b)press(b.dataset.k)});
 addEventListener('keydown',e=>{if(!$('lock').hidden){if(/^\d$/.test(e.key))press(e.key);else if(e.key==='Backspace')press('⌫')}});
 
-function login(p){S.me=p.id;S.token=p.token;if(!PROFILES.some(x=>x.id===p.id))PROFILES.push({id:p.id,name:p.name,color:p.color});
+const viewerProfiles=()=>PROFILES.filter(x=>x.role==='viewer');
+const fullProfiles=()=>PROFILES.filter(x=>x.role!=='viewer');
+function login(p){S.me=p.id;S.token=p.token;S.role=p.role||'full';if(!PROFILES.some(x=>x.id===p.id))PROFILES.push({id:p.id,name:p.name,color:p.color});
   ss.set('loft-sess',JSON.stringify(p));ss.set('loft-seen',String(Date.now()));$('lock').hidden=true;$('app').hidden=false;
   $('meav').textContent=(p.name||'?')[0];$('meav').style.background=p.color;$('mename').textContent=p.name;S.status='loading';render();load()}
-function lock(){const t=S.token;S.me=null;S.token=null;S.items=new Map();ss.set('loft-sess',null);if(t)rpc('loft_logout',{p_token:t}).catch(()=>{});if($('dlg').open)$('dlg').close();$('app').hidden=true;$('lock').hidden=false;$('view').innerHTML=''}
+function lock(){const t=S.token;S.me=null;S.role='full';S.token=null;S.items=new Map();ss.set('loft-sess',null);if(t)rpc('loft_logout',{p_token:t}).catch(()=>{});if($('dlg').open)$('dlg').close();$('app').hidden=true;$('lock').hidden=false;$('view').innerHTML=''}
 $('lockbtn').onclick=lock;
 let lastAct=Date.now();
 for(const ev of['pointerdown','keydown'])addEventListener(ev,()=>{lastAct=Date.now();if(S.me)ss.set('loft-seen',String(lastAct))},true);
@@ -478,6 +482,7 @@ async function load(){
   const timer=setTimeout(()=>{if(S.status==='loading'){S.status='slow';render()}},10000);
   try{const r=await rpc('loft_list',{p_token:S.token});clearTimeout(timer);
     if(r.me!==S.me){lock();return}
+    if(r.role&&r.role!==S.role){S.role=r.role;$('view').innerHTML=''}
     PROFILES=r.profiles||PROFILES;S.items=new Map((r.items||[]).map(i=>[i.id,i]));S.status='ok'}
   catch(e){clearTimeout(timer);if(/session/.test(e.message)){loading=false;lock();$('lmsg').textContent='Session expirée';return}S.status='err'}
   loading=false;if(!$('dlg').open||true)render()}
@@ -520,7 +525,7 @@ function todoCard(t,showPillar){const g=t.goalId?all().find(x=>x.id===t.goalId):
   <div class="meta">${owner(t)}${showPillar?`<span><span class="pd" style="background:${pil(t.pillar).color}"></span>${esc(pil(t.pillar).name)}</span>`:''}${g?`<span class="tag">↳ ${esc(g.title)}</span>`:''}${assignTag(t)}${t.due?`<span class="tag ${late?'late':''}">${esc(fmtDate(t.due))}</span>`:''}${lockTag(t)}</div></div></div>`}
 function habitCard(h,showPillar){const s=habitStats(h),log=h.log||{},td=today();
   return`<div class="it" data-id="${esc(h.id)}"><div class="bd"><div class="t" data-act="edit">${esc(h.title)}</div>
-  <div class="meta">${owner(h)}${showPillar?`<span><span class="pd" style="background:${pil(h.pillar).color}"></span>${esc(pil(h.pillar).name)}</span>`:''}<span>${s.n}/${s.target} cette semaine</span>${s.streak>1?`<span class="tag">${s.streak} j d’affilée</span>`:''}${lockTag(h)}</div>
+  <div class="meta">${owner(h)}${showPillar?`<span><span class="pd" style="background:${pil(h.pillar).color}"></span>${esc(pil(h.pillar).name)}</span>`:''}<span>${s.n}/${s.target} cette semaine</span>${s.streak>1?`<span class="tag">${s.streak} j d’affilée</span>`:''}${(h.viewers||[]).filter(v=>PROFILES.some(x=>x.id===v)).map(v=>`<span class="tag">👁 ${esc(prof(v).name)}</span>`).join('')}${lockTag(h)}</div>
   <div class="days">${weekDays().map(d=>{const k=dk(d);return`<button type="button" data-act="day" data-d="${k}" class="${log[k]?'on':''} ${k===td?'today':''}" aria-pressed="${!!log[k]}" aria-label="${esc(d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric'}))}">${DOW[d.getDay()]}<b>${d.getDate()}</b></button>`}).join('')}</div></div></div>`}
 
 function pillarView(p){
@@ -967,8 +972,14 @@ $('view').addEventListener('input',e=>{if(e.target.id==='b-q'){BU.q=e.target.val
 $('view').addEventListener('change',e=>{if(e.target.id==='b-defacc')ls.set('loft-acc',e.target.value)});
 
 let openFolds=new Set();
+function viewerView(){const hs=[...S.items.values()].filter(i=>i.kind==='habit').sort((a,b)=>String(a.title).localeCompare(String(b.title),'fr'));const td=today();
+  return`<section class="band" style="--p:#495057"><div class="in"><div><h2>Habitudes</h2><p>Les habitudes qu’on a partagées avec vous, en lecture seule.</p></div></div></section>
+  <main style="--p:#495057">${statusHtml()}<div class="gl">${hs.length?hs.map(h=>{const s=habitStats(h),log=h.log||{};return`<div class="it" style="--p:${pil(h.pillar).color}"><div class="bd"><div class="t">${esc(h.title)}</div>
+   ${h.notes?`<p class="note" style="margin:2px 0 0">${esc(h.notes)}</p>`:''}<div class="meta"><span><span class="pd" style="background:${pil(h.pillar).color}"></span>${esc(pil(h.pillar).name)}</span><span>${s.n}/${s.target} cette semaine</span>${s.streak>1?`<span class="tag">${s.streak} j d’affilée</span>`:''}</div>
+   <div class="days">${weekDays().map(d=>{const k=dk(d);return`<span class="${log[k]?'on':''} ${k===td?'today':''}" role="img" aria-label="${esc(d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric'}))} : ${log[k]?'fait':'pas fait'}">${DOW[d.getDay()]}<b>${d.getDate()}</b></span>`}).join('')}</div></div></div>`}).join(''):'<div class="empty">Aucune habitude partagée pour l’instant.</div>'}</div></main>`}
 function render(){
   if(!S.me)return;
+  if(S.role==='viewer'){$('tabs').innerHTML='';$('view').innerHTML=viewerView();return}
   $('tabs').innerHTML=tabsHtml();
   const v=$('view');
   openFolds=new Set([...v.querySelectorAll('details[open] summary')].map(s=>s.textContent.split(' (')[0]));
@@ -991,6 +1002,7 @@ addEventListener('hashchange',()=>{const h=location.hash.slice(1);if((h==='aperc
 /* ---------- events ---------- */
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab)});
 $('view').addEventListener('click',async e=>{
+  if(S.role==='viewer')return;
   const tb=e.target.closest('[data-tab]');if(tb){go(tb.dataset.tab);return}
   const f=e.target.closest('[data-filter]');if(f){S.filter=f.dataset.filter;render();return}
   if(S.tab==='samedi'&&samediClick(e))return;
@@ -1024,6 +1036,9 @@ function fillGoals(pillar,sel){const gs=all().filter(i=>i.kind==='goal'&&i.pilla
 function syncAssign(){const v=$('f-assign').value;$('w-aname').hidden=v!=='other';
   const other=v&&v!=='other'&&v!==S.me;const canPriv=(!S.edit.id||S.edit.owner===S.me)&&!other;if(other)$('f-private').checked=false;$('f-private').disabled=!canPriv;
   $('privnote').textContent=other?'Une todo attribuée à quelqu’un d’autre reste visible par les deux':(S.edit.id&&S.edit.owner!==S.me)?'Seul '+prof(S.edit.owner).name+' peut changer ce réglage':'Visible uniquement avec votre PIN'}
+function drawViewers(){const vs=viewerProfiles();$('w-viewers').hidden=S.edit.kind!=='habit'||!vs.length;
+  $('f-viewers').innerHTML=vs.map(v=>{const on=S.edit.viewers.includes(v.id);return`<button type="button" data-vw="${esc(v.id)}" class="${on?'on':''}" aria-pressed="${on}">${esc(v.name)}</button>`}).join('')}
+$('f-viewers').addEventListener('click',e=>{const b=e.target.closest('[data-vw]');if(!b)return;const id=b.dataset.vw;S.edit.viewers=S.edit.viewers.includes(id)?S.edit.viewers.filter(x=>x!==id):[...S.edit.viewers,id];drawViewers()});
 function syncDlg(){const k=S.edit.kind;$('w-goal').hidden=k!=='todo';$('w-assign').hidden=k!=='todo';$('w-habit').hidden=k!=='habit';$('w-due').hidden=k==='habit';$('w-target').hidden=$('f-freq').value!=='weekly'}
 function openDlg(it){
   if(!S.me)return;
@@ -1037,7 +1052,8 @@ function openDlg(it){
   $('f-private').disabled=!canPriv;
   $('privnote').textContent=(!isNew&&it.owner!==S.me)?'Seul '+prof(it.owner).name+' peut changer ce réglage':'Visible uniquement avec votre PIN';
   fillGoals($('f-pillar').value,it.goalId);
-  $('f-assign').innerHTML='<option value="">Personne en particulier</option>'+PROFILES.map(p=>`<option value="${esc(p.id)}">${p.id===S.me?'Moi ('+esc(p.name)+')':esc(p.name)}</option>`).join('')+'<option value="other">Autre personne…</option>';
+  $('f-assign').innerHTML='<option value="">Personne en particulier</option>'+fullProfiles().map(p=>`<option value="${esc(p.id)}">${p.id===S.me?'Moi ('+esc(p.name)+')':esc(p.name)}</option>`).join('')+'<option value="other">Autre personne…</option>';
+  S.edit.viewers=[...(it.viewers||[])];drawViewers();
   $('f-assign').value=it.assignee||(it.assigneeName?'other':'');$('f-aname').value=it.assigneeName||'';
   $('f-del').hidden=isNew;syncDlg();if(k==='todo')syncAssign();
   $('dlg').showModal();setTimeout(()=>$('f-title').focus(),30);
@@ -1058,7 +1074,7 @@ $('frm').addEventListener('submit',async e=>{
     private:$('f-private').checked,owner:prev?prev.owner:S.me,createdAt:prev?.createdAt||now,updatedBy:S.me};
   if(it.kind==='todo'){const av=$('f-assign').value;it.assignee=av==='other'?'':av;it.assigneeName=av==='other'?$('f-aname').value.trim():'';if(it.assignee&&it.assignee!==S.me)it.private=false;it.goalId=$('f-goal').value;it.due=$('f-due').value;it.done=!!prev?.done}
   if(it.kind==='goal'){it.due=$('f-due').value;it.done=!!prev?.done}
-  if(it.kind==='habit'){it.freq=$('f-freq').value;it.target=Math.min(7,Math.max(1,+$('f-target').value||1));it.log=prev?.log||{}}
+  if(it.kind==='habit'){it.freq=$('f-freq').value;it.target=Math.min(7,Math.max(1,+$('f-target').value||1));it.log=prev?.log||{};it.viewers=[...(S.edit.viewers||[])]}
   $('f-save').disabled=true;const ok=await save(it);$('f-save').disabled=false;
   if(ok){$('dlg').close();if(it.pillar!==S.tab&&S.tab!=='apercu')toast('Ajouté dans '+pil(it.pillar).name)}
 });
